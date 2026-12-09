@@ -154,8 +154,10 @@ class BrowserRefreshTest {
                     assertTrue(done.isShown)
                 }
                 assertEquals(0, rebounds)
-                val categoryNames = descendants(done).filterIsInstance<TextView>().filter { it.contentDescription?.startsWith("筛选：") == true }.map { it.text.toString() }.toList()
-                assertEquals(listOf("✓ 视频", "图片", "其他"), categoryNames)
+                val categories = descendants(done).filter { it.contentDescription?.startsWith("筛选：") == true }.toList()
+                val categoryNames = categories.map { category -> descendants(category).filterIsInstance<TextView>().single().text.toString() }
+                assertEquals(listOf("视频", "图片", "其他"), categoryNames)
+                assertTrue(categories.first().isSelected)
             }
         }
     }

@@ -174,9 +174,12 @@ class MediaUiTest {
                     val more = descendants(card).single { it.contentDescription?.endsWith("，更多操作") == true }
                     assertEquals(if (category == DownloadCategory.VIDEO) View.VISIBLE else View.GONE, more.visibility)
                     assertTrue(more.isClickable)
-                    val buttons = descendants(screen!!).filterIsInstance<TextView>().filter { it.contentDescription?.startsWith("筛选：") == true }.toList()
+                    val buttons = descendants(screen!!).filter { it.contentDescription?.startsWith("筛选：") == true }.toList()
+                    assertEquals(3, buttons.size)
                     assertEquals(1, buttons.count { it.isSelected })
-                    assertTrue(buttons.single { it.isSelected }.text.contains(category.title))
+                    val selected = buttons.single { it.isSelected }
+                    assertEquals(category.title, descendants(selected).filterIsInstance<TextView>().single().text.toString())
+                    assertTrue(buttons.all { button -> descendants(button).filterIsInstance<BrowserIcon>().count() == 1 })
                 }
                 if (category == DownloadCategory.IMAGE) capture("download-grid-image")
                 else if (category == DownloadCategory.VIDEO) {

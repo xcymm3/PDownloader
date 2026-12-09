@@ -62,7 +62,7 @@ class DownloadsView(
     private var displayed = emptyList<DownloadTask>()
     var selectedCategory = DownloadCategory.VIDEO
         private set
-    private val filterButtons = linkedMapOf<DownloadCategory, TextView>()
+    private val filterButtons = linkedMapOf<DownloadCategory, CategoryButton>()
     private var query = ""
     private var sort = 0
     private var refreshing = false
@@ -77,6 +77,7 @@ class DownloadsView(
     private var dirty = true
     private var reloadPending = false
     private var taskSheet: Dialog? = null
+    private data class CategoryButton(val view: LinearLayout, val icon: BrowserIcon, val title: TextView)
     private data class CoverHolder(
         val image: ImageView,
         val title: TextView,
@@ -281,10 +282,29 @@ class DownloadsView(
         }, LayoutParams(activity.dp(48), activity.dp(48)))
         addView(bulk)
         filters.setPadding(activity.dp(12), activity.dp(4), activity.dp(12), activity.dp(4))
-        listOf(DownloadCategory.VIDEO, DownloadCategory.IMAGE, DownloadCategory.OTHER).forEach { category ->
-            val button = activity.action(category.title) { setCategory(category) }
-            filterButtons[category] = button
-            filters.addView(button, LayoutParams(0, activity.dp(40), 1f).apply { marginStart = activity.dp(4); marginEnd = activity.dp(4) })
+        listOf(DownloadCategory.VIDEO to "video", DownloadCategory.IMAGE to "image", DownloadCategory.OTHER to "file").forEach { (category, glyph) ->
+            val icon = BrowserIcon(activity, glyph).apply {
+                glyphSizeDp = 18
+                minimumWidth = 0
+                minimumHeight = 0
+                isClickable = false
+                isFocusable = false
+                background = null
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val title = activity.label(category.title).apply {
+                setSingleLine(true)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val button = activity.row().apply {
+                gravity = Gravity.CENTER
+                isFocusable = true
+                setOnClickListener { setCategory(category) }
+                addView(icon, LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(6) })
+                addView(title)
+            }
+            filterButtons[category] = CategoryButton(button, icon, title)
+            filters.addView(button, LayoutParams(0, activity.dp(48), 1f).apply { marginStart = activity.dp(4); marginEnd = activity.dp(4) })
         }
         updateCategoryButtons()
         addView(filters)
@@ -340,12 +360,18 @@ class DownloadsView(
     private fun updateCategoryButtons() {
         filterButtons.forEach { (category, button) ->
             val selected = category == selectedCategory
-            button.isSelected = selected
-            button.text = if (selected) "✓ ${category.title}" else category.title
-            button.contentDescription = "筛选：${category.title}，${if (selected) "已选中" else "未选中"}"
-            button.setTextColor(activity.color(if (selected) R.color.accent else R.color.muted))
-            button.background = activity.shape(if (selected) R.color.accent_surface else R.color.surface_secondary, 16)
-            button.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            val foreground = activity.color(if (selected) R.color.on_accent else R.color.muted)
+            val surface = activity.shape(if (selected) R.color.accent else R.color.surface_secondary, 16).apply {
+                if (selected) setStroke(activity.dp(1), foreground and 0x33FFFFFF)
+            }
+            button.view.isSelected = selected
+            button.view.contentDescription = "筛选：${category.title}，${if (selected) "已选中" else "未选中"}"
+            button.view.background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(foreground and 0x33FFFFFF), surface, null
+            )
+            button.icon.foregroundColor = foreground
+            button.title.setTextColor(foreground)
+            button.title.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
     }
     fun close() { closed = true; taskSheet?.dismiss(); repository.listeners.remove(listener); io.shutdown() }
