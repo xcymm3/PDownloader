@@ -137,6 +137,7 @@ internal class BrowserIcon @JvmOverloads constructor(context: Context, private v
             "collapse" -> { line(3f, 8f, 8f, 8f, 8f, 3f); line(16f, 3f, 16f, 8f, 21f, 8f); line(3f, 16f, 8f, 16f, 8f, 21f); line(16f, 21f, 16f, 16f, 21f, 16f) }
             "plus" -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
             "menu" -> { for (y in listOf(5f, 12f, 19f)) { paint.style = Paint.Style.FILL; canvas.drawCircle(12f, y, 1.6f, paint) } }
+            "more_horizontal" -> { paint.style = Paint.Style.FILL; for (x in listOf(5f, 12f, 19f)) canvas.drawCircle(x, 12f, 1.7f, paint) }
             "windows" -> { canvas.drawRoundRect(7f, 3f, 21f, 17f, 2f, 2f, paint); line(3f, 7f, 3f, 21f, 17f, 21f) }
             "tabs" -> {
                 canvas.drawRoundRect(3f, 3f, 21f, 21f, 3f, 3f, paint)

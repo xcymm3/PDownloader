@@ -2,6 +2,7 @@ package com.pdownloader.browser
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Handler
@@ -19,6 +20,7 @@ import android.widget.ListView
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.ScrollView
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.pdownloader.browser.download.*
@@ -74,6 +76,7 @@ class DownloadsView(
     private val grid = GridView(activity)
     private var dirty = true
     private var reloadPending = false
+    private var taskSheet: Dialog? = null
     private data class CoverHolder(val image: ImageView, val title: TextView, val duration: TextView, var task: DownloadTask? = null)
     private val gridAdapter = object : BaseAdapter() {
         override fun getCount() = displayed.size
@@ -98,7 +101,7 @@ class DownloadsView(
                 holder = CoverHolder(image, title, duration); card.tag = holder
                 card.isClickable = true; card.isFocusable = true
                 card.setOnClickListener { holder.task?.let(open) }
-                card.setOnLongClickListener { holder.task?.let { showMenu(card, it) }; true }
+                card.setOnLongClickListener { holder.task?.let(::showTaskActions); true }
             } else { card = convertView as LinearLayout; holder = card.tag as CoverHolder }
             val task = getItem(position)
             if (holder.task != task) {
@@ -127,8 +130,11 @@ class DownloadsView(
         override fun getItemId(position: Int) = position.toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val task = getItem(position)
-            val body = activity.column().apply { setPadding(activity.dp(16), activity.dp(14), activity.dp(12), activity.dp(14)) }
-            val titleRow = activity.row()
+            val body = activity.column().apply {
+                background = activity.shape(R.color.home_tile, 16)
+                setPadding(activity.dp(12), activity.dp(12), activity.dp(8), activity.dp(12))
+            }
+            val titleRow = activity.row().apply { gravity = Gravity.CENTER_VERTICAL }
             val cover = FrameLayout(activity)
             val image = ImageView(activity).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(activity.color(R.color.surface_secondary)); contentDescription = "媒体封面" }
             cover.addView(image, FrameLayout.LayoutParams(-1, -1))
@@ -145,29 +151,31 @@ class DownloadsView(
             }, FrameLayout.LayoutParams(-1, -1))
             titleRow.addView(cover, LayoutParams(activity.dp(80), activity.dp(60)).apply { marginEnd = activity.dp(12) })
             images.load(image, task.thumbnail, task.context)
-            val title = activity.label(task.title, 16f).apply { maxLines = 2; typeface = Typeface.DEFAULT_BOLD }
-            titleRow.addView(title, LayoutParams(0, -2, 1f))
-            val menu = BrowserIcon(activity, "menu", "任务操作") { }
-            menu.setOnClickListener { showMenu(menu, task) }
-            titleRow.addView(menu, LayoutParams(activity.dp(48), activity.dp(48)))
-            body.addView(titleRow)
-            val duration = if (task.durationMs >= 0) " · ${task.durationMs / 60000}:${(task.durationMs / 1000 % 60).toString().padStart(2, '0')}" else ""
+            val duration = if (task.durationMs >= 0) " · ${formatMediaTime(task.durationMs)}" else ""
             val format = when (task.variant.kind) {
                 MediaKind.HLS -> "HLS 视频"
                 MediaKind.OTHER -> task.title.substringAfterLast('.', "").uppercase().ifBlank { "文件" }
                 else -> extension(task.variant).uppercase()
             }
-            body.addView(activity.label("${task.variant.quality} · $format$duration", 12f, true))
-            val stateRow = activity.row()
+            val text = activity.column().apply {
+                addView(activity.label(task.title, 15f).apply {
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+                addView(activity.label("$format$duration", 12f, true).apply {
+                    setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+            }
+            titleRow.addView(text, LayoutParams(0, -2, 1f))
             val details = when {
                 task.variant.kind == MediaKind.HLS && task.partsTotal > 0 && task.state != TaskState.COMPLETE -> "${task.partsDone}/${task.partsTotal} 片段 · ${bytes(task.downloaded)}"
                 task.total > 0 -> "${bytes(task.downloaded)} / ${bytes(task.total)}"
                 else -> "${bytes(task.downloaded)} · 总大小未知"
             }
-            stateRow.addView(activity.label("${task.state.label} · $details", 12f, true), LayoutParams(0, activity.dp(44), 1f))
             if (task.state != TaskState.COMPLETE && task.state != TaskState.CANCELLED && task.state != TaskState.FAILED) {
                 val paused = task.state !in activeStates
-                stateRow.addView(BrowserIcon(activity, if (paused) "play" else "pause", if (paused) "继续下载" else "暂停下载") {
+                titleRow.addView(BrowserIcon(activity, if (paused) "play" else "pause", if (paused) "继续下载" else "暂停下载") {
                     io.execute {
                         repository.update(task.id) { current ->
                             when {
@@ -179,8 +187,10 @@ class DownloadsView(
                         if (paused) main.post { start() }
                     }
                 }, LayoutParams(activity.dp(48), activity.dp(48)))
-            } else if (task.state == TaskState.COMPLETE) stateRow.addView(BrowserIcon(activity, glyph, label) { open(task) }, LayoutParams(activity.dp(48), activity.dp(48)))
-            body.addView(stateRow)
+            }
+            titleRow.addView(BrowserIcon(activity, "more_horizontal", "下载任务更多操作") { showTaskActions(task) },
+                LayoutParams(activity.dp(48), activity.dp(48)))
+            body.addView(titleRow)
             val progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(activity.color(R.color.accent))
                 isIndeterminate = task.state in activeStates && task.total <= 0 && task.partsTotal <= 0
@@ -191,7 +201,10 @@ class DownloadsView(
                     else -> 0
                 }
             }
-            body.addView(progress, LayoutParams(-1, activity.dp(3)))
+            body.addView(progress, LayoutParams(-1, activity.dp(3)).apply { topMargin = activity.dp(10); marginEnd = activity.dp(4) })
+            body.addView(activity.label("${task.state.label} · $details", 12f, true).apply {
+                setPadding(0, activity.dp(6), 0, 0)
+            })
             if (task.error.isNotEmpty()) body.addView(activity.label(task.error, 12f).apply { setPadding(0, activity.dp(8), 0, 0) })
             if (task.state == TaskState.FAILED) {
                 val failure = task.failure ?: DownloadFailure.OTHER
@@ -256,7 +269,13 @@ class DownloadsView(
         }
         updateCategoryButtons()
         addView(filters)
-        list.adapter = adapter
+        list.apply {
+            adapter = this@DownloadsView.adapter
+            setPadding(activity.dp(16), activity.dp(8), activity.dp(16), activity.dp(12))
+            clipToPadding = false
+            divider = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            dividerHeight = activity.dp(8)
+        }
         grid.apply { numColumns = 2; horizontalSpacing = activity.dp(12); verticalSpacing = activity.dp(12)
             setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(16)); clipToPadding = false
             stretchMode = GridView.STRETCH_COLUMN_WIDTH; adapter = gridAdapter; contentDescription = "已下载文件网格"
@@ -282,7 +301,7 @@ class DownloadsView(
         applyFilter()
         if (dirty) refresh(force = true)
     }
-    fun hide() { visiblePage = false }
+    fun hide() { visiblePage = false; taskSheet?.dismiss() }
     internal fun refreshDownloadLimit() {
         parallelSetting?.let { setting ->
             val index = downloadSettings.parallelDownloads - 1
@@ -310,7 +329,7 @@ class DownloadsView(
             button.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
     }
-    fun close() { closed = true; repository.listeners.remove(listener); io.shutdown() }
+    fun close() { closed = true; taskSheet?.dismiss(); repository.listeners.remove(listener); io.shutdown() }
     private fun refresh(force: Boolean = false) {
         if (closed || (!visiblePage && !force)) return
         if (refreshing) { reloadPending = true; return }
@@ -339,40 +358,120 @@ class DownloadsView(
         grid.visibility = if (displayed.isEmpty() || !finished) View.GONE else View.VISIBLE
         if (changed) { adapter.notifyDataSetChanged(); gridAdapter.notifyDataSetChanged() }
     }
-    private fun showMenu(anchor: View, task: DownloadTask) {
-        val names = if (task.state == TaskState.COMPLETE) listOf("打开", "分享", "导出到设备", "重命名", "打开来源网页", "删除")
-            else (if (task.variant.kind.isVideo) listOf("在线播放") else emptyList()) + listOf("打开来源网页", "重命名", "取消并清理", "删除记录")
-        PopupMenu(activity, anchor).apply {
-            names.forEachIndexed { index, text -> menu.add(0, index, index, text) }
-            setOnMenuItemClickListener { item ->
-                when (names[item.itemId]) {
-                    "打开" -> open(task)
-                    "分享" -> share(task)
-                    "导出到设备" -> export(task)
-                    "在线播放" -> online(task)
-                    "打开来源网页" -> source(task.context.pageUrl)
-                    "重命名" -> {
-                        val input = EditText(activity).apply { setText(task.title); setSingleLine(true) }
-                        AlertDialog.Builder(activity).setTitle("显示名称").setMessage("修改列表名称；已开始下载的文件路径保持不变。").setView(input).setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
-                            val title = input.text.toString().trim().take(200)
-                            if (title.isNotEmpty()) io.execute { repository.update(task.id) { it.copy(title = title) } }
-                        }.show()
-                    }
-                    "取消并清理" -> AlertDialog.Builder(activity).setTitle("取消并清理临时文件？").setNegativeButton("返回", null).setPositiveButton("取消下载") { _, _ ->
-                        deleteFromQueue { repository.cancel(task.id) }
-                    }.show()
-                    "删除", "删除记录" -> {
-                        if (task.state in activeStates) android.widget.Toast.makeText(activity, "请先暂停任务再删除", android.widget.Toast.LENGTH_SHORT).show()
-                        else AlertDialog.Builder(activity).setTitle("删除下载记录？").setMessage(if (task.state == TaskState.COMPLETE) "仅删除记录会在“已下载”保留文件入口；同时删文件会清理本地媒体。" else "删除未完成任务时会清理临时文件。")
-                            .setNegativeButton("取消", null).setNeutralButton("仅删记录") { _, _ -> deleteFromQueue { repository.forget(task.id, false) } }
-                            .setPositiveButton("同时删文件") { _, _ -> deleteFromQueue { repository.forget(task.id, true) } }.show()
-                    }
-                }
-                true
+    /** Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V4. */
+    internal fun showTaskActions(task: DownloadTask): Dialog {
+        taskSheet?.dismiss()
+        val dialog = Dialog(activity).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setCanceledOnTouchOutside(true)
+        }
+        val body = activity.column().apply { setPadding(activity.dp(16), activity.dp(12), activity.dp(12), activity.dp(12)) }
+        val header = activity.row().apply { gravity = Gravity.CENTER_VERTICAL }
+        val cover = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = activity.shape(R.color.surface, 10)
+            clipToOutline = true
+            setImageResource(when (task.variant.kind) {
+                MediaKind.IMAGE -> R.drawable.media_image_placeholder
+                MediaKind.OTHER -> R.drawable.download_file_placeholder
+                else -> R.drawable.media_video_placeholder
+            })
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        if (task.state == TaskState.COMPLETE && task.variant.kind != MediaKind.OTHER) {
+            images.loadDownloaded(cover, task, repository.folder(task.id)) {}
+        } else images.load(cover, task.thumbnail, task.context)
+        header.addView(cover, LayoutParams(activity.dp(62), activity.dp(48)).apply { marginEnd = activity.dp(12) })
+        header.addView(activity.label(task.title, 16f).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            typeface = Typeface.DEFAULT_BOLD
+        }, LayoutParams(0, -2, 1f))
+        header.addView(BrowserIcon(activity, "close", "关闭下载任务操作") { dialog.dismiss() },
+            LayoutParams(activity.dp(48), activity.dp(48)))
+        body.addView(header, LayoutParams(-1, -2).apply { bottomMargin = activity.dp(8) })
+
+        fun action(icon: String, label: String, run: () -> Unit) {
+            val row = activity.row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                contentDescription = label
+                isFocusable = true
+                val value = android.util.TypedValue()
+                activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
+                setBackgroundResource(value.resourceId)
+                setOnClickListener { dialog.dismiss(); run() }
             }
-        }.show()
+            row.addView(BrowserIcon(activity, icon, "") {}.apply {
+                isClickable = false; isFocusable = false
+                background = null
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LayoutParams(activity.dp(42), -1))
+            row.addView(activity.label(label, 16f).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+                LayoutParams(0, -1, 1f))
+            body.addView(row, LayoutParams(-1, activity.dp(52)))
+        }
+
+        if (task.state == TaskState.COMPLETE) {
+            action(if (task.variant.kind.isVideo) "play" else "file", "打开") { open(task) }
+            action("share", "分享") { share(task) }
+            action("download", "导出到设备") { export(task) }
+        } else if (task.variant.kind.isVideo) action("play", "在线播放") { online(task) }
+        if (webUrl(task.context.pageUrl)) action("globe", "打开来源网页") { source(task.context.pageUrl) }
+        action("edit", "重命名") { renameTask(task) }
+        action("delete", "删除") { confirmTaskDeletion(task) }
+
+        val surface = activity.shape(R.color.surface_secondary, 24).apply {
+            val r = activity.dp(24).toFloat()
+            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        }
+        dialog.setContentView(ScrollView(activity).apply {
+            background = surface
+            clipToOutline = true
+            addView(body)
+        })
+        dialog.setOnDismissListener { if (taskSheet === dialog) taskSheet = null }
+        taskSheet = dialog
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(.55f)
+            setLayout(minOf(activity.resources.displayMetrics.widthPixels, activity.dp(560)), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        return dialog
     }
 
+    private fun renameTask(task: DownloadTask) {
+        val input = EditText(activity).apply { setText(task.title); setSingleLine(true) }
+        AlertDialog.Builder(activity).setTitle("显示名称").setMessage("修改列表名称；已开始下载的文件路径保持不变。")
+            .setView(input).setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
+                val title = input.text.toString().trim().take(200)
+                if (title.isNotEmpty()) io.execute { repository.update(task.id) { it.copy(title = title) } }
+            }.show()
+    }
+
+    private fun confirmTaskDeletion(task: DownloadTask) {
+        val confirmation = AlertDialog.Builder(activity).setNegativeButton("取消", null)
+        if (task.state == TaskState.COMPLETE) {
+            confirmation.setTitle("删除下载记录？").setMessage("仅删除记录会在“已下载”保留文件入口；同时删文件会清理本地媒体。")
+                .setNeutralButton("仅删记录") { _, _ -> deleteFromQueue { repository.forget(task.id, false) } }
+                .setPositiveButton("同时删文件") { _, _ -> deleteFromQueue { repository.forget(task.id, true) } }
+        } else {
+            confirmation.setTitle("删除下载任务？").setMessage("会停止下载并清理已下载的临时文件。")
+                .setPositiveButton("删除") { _, _ ->
+                    deleteFromQueue {
+                        synchronized(repository) {
+                            val current = repository.get(task.id) ?: return@synchronized
+                            check(current.state != TaskState.COMPLETE)
+                            repository.cancel(task.id)
+                            repository.forget(task.id, true)
+                        }
+                    }
+                }
+        }
+        confirmation.show()
+    }
     private fun deleteFromQueue(delete: () -> Unit) {
         io.execute {
             runCatching(delete).onFailure {

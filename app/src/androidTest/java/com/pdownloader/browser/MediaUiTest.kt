@@ -41,6 +41,41 @@ class MediaUiTest {
     }
     private fun task(path: String, kind: MediaKind): DownloadTask = repository.enqueue("界面回归", MediaVariant(server.base + path, kind), RequestContext(server.base + "/", "UI-Test")).first.also { ids.add(it.id) }
 
+    @Test fun activeDownloadPlacesItsControlsTogetherAndShowsBottomActions() {
+        val preferences = context.getSharedPreferences("appearance", 0)
+        val previous = preferences.getString("theme", null)
+        preferences.edit().putString("theme", "DARK").commit()
+        val title = "离线播放演示.mp4"
+        val task = repository.enqueue(title, MediaVariant(server.base + "/sample.mp4?actions", MediaKind.VIDEO),
+            RequestContext(server.base + "/", "UI-Test"), durationMs = 230_000).first.also { ids.add(it.id) }
+        repository.update(task.id) { it.copy(state = TaskState.DOWNLOADING, downloaded = 19_398_656, total = 56_727_962) }
+        try {
+            ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java).putExtra("section", 1)).use { scenario ->
+                lateinit var screen: DownloadsView
+                scenario.onActivity { activity ->
+                    screen = descendants(activity.window.decorView).filterIsInstance<DownloadsView>().single { !it.completedPage }
+                }
+                await { onMain { descendants(screen).any { it.isShown && it.contentDescription == "暂停下载" } } }
+                scenario.onActivity {
+                    val pause = descendants(screen).single { it.contentDescription == "暂停下载" }
+                    val more = descendants(screen).single { it.contentDescription == "下载任务更多操作" }
+                    assertSame(pause.parent, more.parent)
+                    assertTrue(pause.left < more.left)
+                }
+                capture("download-task-controls")
+                scenario.onActivity {
+                    val dialog = screen.showTaskActions(requireNotNull(repository.get(task.id)))
+                    assertEquals(android.view.Gravity.BOTTOM, dialog.window!!.attributes.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK)
+                    val actions = descendants(dialog.window!!.decorView).map { it.contentDescription?.toString() }.toSet()
+                    assertTrue(actions.containsAll(listOf("在线播放", "打开来源网页", "重命名", "删除")))
+                }
+                capture("download-task-actions")
+            }
+        } finally {
+            preferences.edit().putString("theme", previous).commit()
+        }
+    }
+
     @Test fun downloadedVideoCoverSkipsTheBlackIntro() {
         val video = instrumentation.context.assets.open("media-fixture/black-intro.mp4").use { it.readBytes() }
         server.customResponse = { path, _ -> if (path == "/black-intro.mp4") FixtureResponse(video, "video/mp4") else null }
