@@ -127,6 +127,10 @@ class MediaUiTest {
                     val list = descendants(screen!!).filterIsInstance<GridView>().single()
                     assertEquals(1, list.adapter.count)
                     assertEquals(expectedId, (list.adapter.getItem(0) as DownloadTask).id)
+                    val card = list.adapter.getView(0, null, list)
+                    val more = descendants(card).single { it.contentDescription?.endsWith("，更多操作") == true }
+                    assertEquals(if (category == DownloadCategory.VIDEO) View.VISIBLE else View.GONE, more.visibility)
+                    assertTrue(more.isClickable)
                     val buttons = descendants(screen!!).filterIsInstance<TextView>().filter { it.contentDescription?.startsWith("筛选：") == true }.toList()
                     assertEquals(1, buttons.count { it.isSelected })
                     assertTrue(buttons.single { it.isSelected }.text.contains(category.title))

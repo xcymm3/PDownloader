@@ -77,7 +77,13 @@ class DownloadsView(
     private var dirty = true
     private var reloadPending = false
     private var taskSheet: Dialog? = null
-    private data class CoverHolder(val image: ImageView, val title: TextView, val duration: TextView, var task: DownloadTask? = null)
+    private data class CoverHolder(
+        val image: ImageView,
+        val title: TextView,
+        val duration: TextView,
+        val more: BrowserIcon,
+        var task: DownloadTask? = null
+    )
     private val gridAdapter = object : BaseAdapter() {
         override fun getCount() = displayed.size
         override fun getItem(position: Int) = displayed[position]
@@ -96,9 +102,19 @@ class DownloadsView(
                 }
                 frame.addView(duration, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, activity.dp(8), activity.dp(8)) })
                 card.addView(frame, LayoutParams(-1, activity.dp(146)))
-                val title = activity.label("", 14f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(activity.dp(12), activity.dp(8), activity.dp(12), activity.dp(8)) }
-                card.addView(title, LayoutParams(-1, activity.dp(56)))
-                holder = CoverHolder(image, title, duration); card.tag = holder
+                val titleRow = activity.row().apply { gravity = Gravity.CENTER_VERTICAL }
+                val title = activity.label("", 14f).apply {
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPaddingRelative(activity.dp(12), activity.dp(8), activity.dp(4), activity.dp(8))
+                }
+                val more = BrowserIcon(activity, "more_horizontal", "已下载视频更多操作") {
+                    (card.tag as CoverHolder).task?.let(::showTaskActions)
+                }
+                titleRow.addView(title, LayoutParams(0, -1, 1f))
+                titleRow.addView(more, LayoutParams(activity.dp(48), activity.dp(48)))
+                card.addView(titleRow, LayoutParams(-1, activity.dp(56)))
+                holder = CoverHolder(image, title, duration, more); card.tag = holder
                 card.isClickable = true; card.isFocusable = true
                 card.setOnClickListener { holder.task?.let(open) }
                 card.setOnLongClickListener { holder.task?.let(::showTaskActions); true }
@@ -106,8 +122,11 @@ class DownloadsView(
             val task = getItem(position)
             if (holder.task != task) {
                 holder.task = task; holder.title.text = task.title
+                val isVideo = task.variant.kind.isVideo
+                holder.more.visibility = if (isVideo) View.VISIBLE else View.GONE
+                holder.more.contentDescription = "${task.title}，更多操作"
                 card.contentDescription = "${task.title}，点击打开，长按更多操作"
-                holder.duration.visibility = if (task.variant.kind.isVideo) View.VISIBLE else View.GONE
+                holder.duration.visibility = if (isVideo) View.VISIBLE else View.GONE
                 holder.duration.text = if (task.durationMs >= 0) formatMediaTime(task.durationMs) else "--:--"
                 holder.image.tag = null
                 holder.image.setImageResource(when (task.variant.kind) {
