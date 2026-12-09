@@ -397,8 +397,12 @@ class DownloadsView(
             })
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
+        val completedVideo = task.state == TaskState.COMPLETE && task.variant.kind.isVideo
+        var durationMs = task.durationMs
         if (task.state == TaskState.COMPLETE && task.variant.kind != MediaKind.OTHER) {
-            images.loadDownloaded(cover, task, repository.folder(task.id)) {}
+            images.loadDownloaded(cover, task, repository.folder(task.id)) { duration ->
+                if (duration > 0) durationMs = duration
+            }
         } else images.load(cover, task.thumbnail, task.context)
         header.addView(cover, LayoutParams(activity.dp(62), activity.dp(48)).apply { marginEnd = activity.dp(12) })
         header.addView(activity.label(task.title, 16f).apply {
@@ -431,12 +435,13 @@ class DownloadsView(
         }
 
         if (task.state == TaskState.COMPLETE) {
-            action(if (task.variant.kind.isVideo) "play" else "file", "打开") { open(task) }
+            if (!completedVideo) action("file", "打开") { open(task) }
             action("share", "分享") { share(task) }
             action("download", "导出到设备") { export(task) }
         } else if (task.variant.kind.isVideo) action("play", "在线播放") { online(task) }
         if (webUrl(task.context.pageUrl)) action("globe", "打开来源网页") { source(task.context.pageUrl) }
-        action("edit", "重命名") { renameTask(task) }
+        action("edit", if (completedVideo) "修改显示名称" else "重命名") { renameTask(task) }
+        if (completedVideo) action("info", "详细信息") { showVideoDetails(task, durationMs) }
         action("delete", "删除") { confirmTaskDeletion(task) }
 
         val surface = activity.shape(R.color.surface_secondary, 24).apply {
@@ -468,6 +473,26 @@ class DownloadsView(
                 val title = input.text.toString().trim().take(200)
                 if (title.isNotEmpty()) io.execute { repository.update(task.id) { it.copy(title = title) } }
             }.show()
+    }
+
+    internal fun showVideoDetails(task: DownloadTask, durationMs: Long): AlertDialog {
+        val format = when {
+            task.isHlsBundle -> "HLS 离线资源包"
+            else -> task.output.substringAfterLast('.', "").uppercase().ifBlank { extension(task.variant).uppercase() }
+        }
+        val location = when {
+            task.publicUri.isEmpty() -> "应用私有目录"
+            task.isHlsBundle -> "应用私有目录（播放）和 Download/PDownloader（ZIP）"
+            else -> "公共下载目录 · Download/PDownloader"
+        }
+        val details = listOf(
+            task.title,
+            "文件大小：${bytes(if (task.total >= 0) task.total else task.downloaded)}",
+            "时长：${if (durationMs > 0) formatMediaTime(durationMs) else "未知"}",
+            "格式：$format",
+            "保存位置：$location"
+        ).joinToString("\n\n")
+        return AlertDialog.Builder(activity).setTitle("详细信息").setMessage(details).setPositiveButton("关闭", null).show()
     }
 
     private fun confirmTaskDeletion(task: DownloadTask) {

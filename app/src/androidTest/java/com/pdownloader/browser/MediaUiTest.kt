@@ -76,6 +76,49 @@ class MediaUiTest {
         }
     }
 
+    @Test fun completedVideoShowsSixActionsAndFileDetails() {
+        val preferences = context.getSharedPreferences("appearance", 0)
+        val previous = preferences.getString("theme", null)
+        preferences.edit().putString("theme", "DARK").commit()
+        try {
+            val title = "离线播放演示.mp4"
+            val video = repository.enqueue(title, MediaVariant(server.base + "/sample.mp4?completed-actions", MediaKind.VIDEO),
+                RequestContext(server.base + "/", "UI-Test")).first.also { ids.add(it.id) }
+            DownloadEngine(repository, MediaHttp(allowLocalTests = true)).run(video.id)
+            val completed = requireNotNull(repository.get(video.id))
+            assertEquals(TaskState.COMPLETE, completed.state)
+            ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java).putExtra("section", 2)).use { scenario ->
+                lateinit var screen: DownloadsView
+                scenario.onActivity { activity ->
+                    screen = descendants(activity.window.decorView).filterIsInstance<DownloadsView>().single { it.completedPage }
+                }
+                await { onMain { descendants(screen).any { it.isShown && it.contentDescription == "$title，更多操作" } } }
+                lateinit var sheet: android.app.Dialog
+                scenario.onActivity {
+                    sheet = screen.showTaskActions(completed)
+                    assertEquals(android.view.Gravity.BOTTOM, sheet.window!!.attributes.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK)
+                    val actions = descendants(sheet.window!!.decorView).mapNotNull { view ->
+                        view.contentDescription?.toString()?.takeIf { view.isClickable && it != "关闭下载任务操作" }
+                    }.toList()
+                    assertEquals(listOf("分享", "导出到设备", "打开来源网页", "修改显示名称", "详细信息", "删除"), actions)
+                }
+                capture("completed-video-actions")
+                scenario.onActivity {
+                    sheet.dismiss()
+                    val details = screen.showVideoDetails(completed, 3_000)
+                    val message = details.findViewById<TextView>(android.R.id.message).text.toString()
+                    assertTrue(message.contains("文件大小：${bytes(completed.total)}"))
+                    assertTrue(message.contains("时长：0:03"))
+                    assertTrue(message.contains("格式：MP4"))
+                    assertTrue(message.contains("保存位置：应用私有目录"))
+                    details.dismiss()
+                }
+            }
+        } finally {
+            preferences.edit().putString("theme", previous).commit()
+        }
+    }
+
     @Test fun downloadedVideoCoverSkipsTheBlackIntro() {
         val video = instrumentation.context.assets.open("media-fixture/black-intro.mp4").use { it.readBytes() }
         server.customResponse = { path, _ -> if (path == "/black-intro.mp4") FixtureResponse(video, "video/mp4") else null }
