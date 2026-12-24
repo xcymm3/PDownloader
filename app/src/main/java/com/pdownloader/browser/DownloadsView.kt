@@ -17,7 +17,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.GridView
 import android.widget.ListView
-import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.ScrollView
@@ -250,10 +249,10 @@ class DownloadsView(
         top.addView(heading, LayoutParams(0, activity.dp(52), 1f))
         val sortButton = BrowserIcon(activity, "sort", "下载排序") { }
         sortButton.setOnClickListener {
-            PopupMenu(activity, sortButton).apply {
-                listOf("最近添加", "名称", "文件大小").forEachIndexed { index, name -> menu.add(0, index, index, name) }
-                setOnMenuItemClickListener { sort = it.itemId; applyFilter(); true }
-            }.show()
+            activity.showOptions("下载排序", listOf("最近添加", "名称", "文件大小"), sort) {
+                sort = it
+                applyFilter()
+            }
         }
         top.addView(sortButton, LayoutParams(activity.dp(48), activity.dp(48))); addView(top)
         val search = EditText(activity).apply {
@@ -494,11 +493,11 @@ class DownloadsView(
 
     private fun renameTask(task: DownloadTask) {
         val input = EditText(activity).apply { setText(task.title); setSingleLine(true) }
-        AlertDialog.Builder(activity).setTitle("显示名称").setMessage("修改列表名称；已开始下载的文件路径保持不变。")
+        AlertDialog.Builder(activity).setTitle("修改显示名称").setMessage("只修改列表中显示的名称。")
             .setView(input).setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
                 val title = input.text.toString().trim().take(200)
                 if (title.isNotEmpty()) io.execute { repository.update(task.id) { it.copy(title = title) } }
-            }.show()
+            }.showStyled()
     }
 
     internal fun showVideoDetails(task: DownloadTask, durationMs: Long): AlertDialog {
@@ -518,17 +517,17 @@ class DownloadsView(
             "格式：$format",
             "保存位置：$location"
         ).joinToString("\n\n")
-        return AlertDialog.Builder(activity).setTitle("详细信息").setMessage(details).setPositiveButton("关闭", null).show()
+        return AlertDialog.Builder(activity).setTitle("详细信息").setMessage(details).setPositiveButton("关闭", null).showStyled()
     }
 
-    private fun confirmTaskDeletion(task: DownloadTask) {
+    internal fun confirmTaskDeletion(task: DownloadTask): AlertDialog {
         val confirmation = AlertDialog.Builder(activity).setNegativeButton("取消", null)
         if (task.state == TaskState.COMPLETE) {
-            confirmation.setTitle("删除下载记录？").setMessage("仅删除记录会在“已下载”保留文件入口；同时删文件会清理本地媒体。")
-                .setNeutralButton("仅删记录") { _, _ -> deleteFromQueue { repository.forget(task.id, false) } }
-                .setPositiveButton("同时删文件") { _, _ -> deleteFromQueue { repository.forget(task.id, true) } }
+            confirmation.setTitle("删除文件？")
+                .setMessage("将同时删除本地文件和下载记录，无法撤销。\n\n${task.title}")
+                .setPositiveButton("删除") { _, _ -> deleteFromQueue { repository.forget(task.id, true) } }
         } else {
-            confirmation.setTitle("删除下载任务？").setMessage("会停止下载并清理已下载的临时文件。")
+            confirmation.setTitle("删除下载任务？").setMessage("将停止下载并清理临时文件。\n\n${task.title}")
                 .setPositiveButton("删除") { _, _ ->
                     deleteFromQueue {
                         synchronized(repository) {
@@ -540,7 +539,7 @@ class DownloadsView(
                     }
                 }
         }
-        confirmation.show()
+        return confirmation.showStyled()
     }
     private fun deleteFromQueue(delete: () -> Unit) {
         io.execute {

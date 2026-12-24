@@ -103,6 +103,7 @@ class MediaUiTest {
                     assertEquals(listOf("分享", "导出到设备", "打开来源网页", "修改显示名称", "详细信息", "删除"), actions)
                 }
                 capture("completed-video-actions")
+                lateinit var confirmation: android.app.AlertDialog
                 scenario.onActivity {
                     sheet.dismiss()
                     val details = screen.showVideoDetails(completed, 3_000)
@@ -112,7 +113,19 @@ class MediaUiTest {
                     assertTrue(message.contains("格式：MP4"))
                     assertTrue(message.contains("保存位置：应用私有目录"))
                     details.dismiss()
+                    confirmation = screen.confirmTaskDeletion(completed)
+                    val cancel = confirmation.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
+                    val delete = confirmation.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                    assertEquals("取消", cancel.text.toString())
+                    assertEquals("删除", delete.text.toString())
+                    assertNotEquals(cancel.currentTextColor, delete.currentTextColor)
+                    assertFalse(confirmation.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.visibility == View.VISIBLE)
+                    val warning = confirmation.findViewById<TextView>(android.R.id.message).text.toString()
+                    assertTrue(warning.contains(title) && warning.contains("本地文件和下载记录"))
                 }
+                capture("completed-delete-confirmation")
+                scenario.onActivity { confirmation.cancel() }
+                assertEquals(completed, repository.get(completed.id))
             }
         } finally {
             preferences.edit().putString("theme", previous).commit()
