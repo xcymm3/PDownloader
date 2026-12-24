@@ -59,6 +59,7 @@ class MainActivity : ThemedActivity() {
         val id: String = UUID.randomUUID().toString(),
         var url: String = "", var title: String = "新标签页",
         var web: WebView? = null, var state: Bundle? = null,
+        var translation: PageTranslation? = null,
         var preview: Bitmap? = null,
         var previewUrl: String? = null,
         var previewRequest: Long = 0,
@@ -91,6 +92,7 @@ class MainActivity : ThemedActivity() {
     private lateinit var address: EditText
     private val suggestions by lazy { AddressSuggestions(this, ::suggestAddresses, ::openSuggestion) }
     private lateinit var progress: ProgressBar
+    private lateinit var translationArea: FrameLayout
     private lateinit var tabsButton: BrowserIcon
     private lateinit var backButton: BrowserIcon
     private lateinit var forwardButton: BrowserIcon
@@ -211,6 +213,8 @@ class MainActivity : ThemedActivity() {
             setMargins(dp(12), dp(4), dp(12), 0)
         })
         browser.addView(webArea, LinearLayout.LayoutParams(-1, 0, 1f))
+        translationArea = FrameLayout(this)
+        browser.addView(translationArea, LinearLayout.LayoutParams(-1, -2))
         // Navigation controls live in the menu. Keep state holders for menu enablement.
         backButton = icon("back", "后退") { goBack() }
         forwardButton = icon("forward", "前进") { current.web?.goForward() }
@@ -338,6 +342,8 @@ class MainActivity : ThemedActivity() {
             it.onPause()
         }
         selectedId = id
+        translationArea.removeAllViews()
+        current.translation?.let { translationArea.addView(it.bar) }
         current.touched = System.nanoTime()
         homePage = null
         content.removeAllViews()
@@ -401,6 +407,7 @@ class MainActivity : ThemedActivity() {
             }
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 if (tab.web !== view) return
+                closeTranslation(tab)
                 websiteAccess.cancelFor(view)
                 tab.previewRequest++
                 tab.url = url; tab.failed = false
@@ -426,6 +433,7 @@ class MainActivity : ThemedActivity() {
                 if (tab.web === view && tab.url == url) scheduleTabPreview(tab, view)
             }
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                if (tab.web === view && tab.url.substringBefore('#') != url.substringBefore('#')) closeTranslation(tab)
                 if (tab.web === view && AddressResolver.isWebUrl(url) && tab.probeSession?.pageUrl != url) {
                     tab.url = url; beginProbe(tab, view, url)
                     if (tab.id == selectedId) updateToolbar()
@@ -578,6 +586,27 @@ class MainActivity : ThemedActivity() {
         progress.visibility = if (home) View.GONE else if (progress.progress < 100 && !current.failed) View.VISIBLE else View.INVISIBLE
     }
 
+    internal fun translatePage() {
+        val tab = current
+        val web = tab.web ?: return
+        if (tab.translation != null) {
+            closeTranslation(tab)
+            return
+        }
+        if (tab.failed || !AddressResolver.isWebUrl(tab.url)) return
+        val translation = PageTranslation(this, web) { closeTranslation(tab) }
+        tab.translation = translation
+        translationArea.addView(translation.bar)
+        translation.start()
+    }
+
+    private fun closeTranslation(tab: Tab, restore: Boolean = true) {
+        val translation = tab.translation ?: return
+        tab.translation = null
+        translationArea.removeView(translation.bar)
+        translation.close(restore)
+    }
+
     fun showMenu(anchor: View? = null) {
         browserMenu?.dismiss()
         val web = current.web
@@ -591,6 +620,11 @@ class MainActivity : ThemedActivity() {
                 MenuAction("plus", "新建标签页") { newTab() },
                 MenuAction("history", "历史记录") { openHistory() },
                 MenuAction("star", "收藏夹") { openBookmarks() },
+                MenuAction("translate", when {
+                    current.translation == null -> "使用 Google 翻译"
+                    current.translation?.translated == true -> "显示原文"
+                    else -> "关闭翻译"
+                }, hasPage && !current.failed) { translatePage() },
                 MenuAction("share", "分享网页", hasPage) { sharePage() },
                 MenuAction("settings", "设置") { startActivity(Intent(this, SettingsActivity::class.java)) },
                 MenuAction("info", "关于") { showAbout() }
@@ -821,6 +855,7 @@ class MainActivity : ThemedActivity() {
     }
 
     private fun release(tab: Tab, keepState: Boolean) {
+        closeTranslation(tab, restore = false)
         probe.retire(tab.probeSession)
         tab.probeSession = null
         val view = tab.web ?: return

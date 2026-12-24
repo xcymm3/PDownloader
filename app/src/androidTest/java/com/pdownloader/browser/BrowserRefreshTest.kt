@@ -124,6 +124,7 @@ class BrowserRefreshTest {
                 val top = (menu as ViewGroup).getChildAt(0) as ViewGroup
                 assertEquals(3, top.childCount)
                 assertTrue(texts.contains("分享网页"))
+                assertTrue(texts.contains("使用 Google 翻译"))
                 assertFalse(descendants(menu).any { it.contentDescription == "后退" })
             }
             capture("browser-menu")
@@ -199,6 +200,149 @@ class BrowserRefreshTest {
             preferences.edit().putString("theme", previous).apply()
         }
     }
+    @Test fun offlineTranslationPreservesPageAndRestoresOriginal() {
+        val packs = com.google.android.gms.tasks.Tasks.await(TranslationPacks.installed(), 15, java.util.concurrent.TimeUnit.SECONDS)
+        org.junit.Assume.assumeTrue("Install offline models first", packs.containsAll(TranslationPacks.names.keys))
+        val pages = mapOf(
+            "en" to listOf("A walk by the lake", "The best time to visit the lake is early in the morning. The water is calm and the air is fresh.",
+                "Getting there", "Take the train to the city centre. From the station, walk along the river for ten minutes.",
+                "What to bring", "Bring a bottle of water and a camera. There are no shops near the lake."),
+            "ja" to listOf("湖のほとりを歩く", "湖を訪れるなら早朝がおすすめです。水面は静かで、空気が澄んでいます。"),
+            "ko" to listOf("호숫가 산책", "호수를 방문하기 가장 좋은 시간은 이른 아침입니다. 물은 잔잔하고 공기는 맑습니다.")
+        )
+        FixtureServer(context).use { server ->
+            server.customResponse = { path, _ ->
+                pages[path.removePrefix("/")]?.let { lines ->
+                    val content = lines.chunked(2).joinToString("") { "<h2>${it[0]}</h2><p>${it[1]}</p>" }
+                    FixtureResponse("""
+                        <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+                        <title>Lake Journal</title>
+                        <style>body{margin:0;font:17px/1.65 sans-serif;color:#203834;background:#fcfbf6}
+                        header{background:#195748;color:white;padding:18px 24px;letter-spacing:3px;font:bold 13px sans-serif}
+                        article{margin:24px}h2{font-size:20px;margin:22px 0 6px}h2:first-child{font: bold 32px serif}
+                        p{margin:0}a{color:#216656}aside{margin-top:120vh}</style>
+                        <header translate="no">LAKE JOURNAL　 /　 01</header>
+                        <article>$content<br><a href="#map" translate="no">Map ↗</a></article>
+                        <aside><input value="secret"><code>function hello()</code><span contenteditable>edit me</span>
+                        <div hidden>invisible</div><b translate="no">keep me</b></aside>
+                    """.trimIndent().toByteArray(), "text/html")
+                }
+            }
+            val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+                .setData(Uri.parse(server.base + "/en"))
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                fun containsText(text: String): Boolean {
+                    var found = false
+                    scenario.onActivity { a -> found = descendants(a.window.decorView).filterIsInstance<TextView>()
+                        .any { it.isShown && it.text.toString() == text } }
+                    return found
+                }
+                fun query(js: String): String {
+                    val answer = java.util.concurrent.CompletableFuture<String>()
+                    scenario.onActivity { a ->
+                        descendants(a.window.decorView).filterIsInstance<WebView>().first { it.isShown }
+                            .evaluateJavascript(js) { answer.complete(it) }
+                    }
+                    return answer.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                for ((language, lines) in pages) {
+                    if (language != "en") scenario.onActivity { it.openNewTab(server.base + "/" + language) }
+                    await { query("document.querySelector('h2') && document.querySelector('h2').textContent") == "\"${lines[0]}\"" }
+                    val original = query("document.body.innerHTML")
+                    if (language == "en") capture("translate-original")
+                    scenario.onActivity { it.translatePage() }
+                    await { containsText("显示原文") }
+                    assertTrue(containsText(TranslationPacks.sources.getValue(language) + " ▾"))
+                    val translated = query("document.querySelector('p').textContent")
+                    assertNotEquals("\"${lines[1]}\"", translated)
+                    assertTrue(translated, translated.any { it in '一'..'鿿' })
+                    assertTrue(original.contains(query("document.querySelector('aside').outerHTML").removeSurrounding("\"")))
+                    assertEquals("\"#map\"", query("document.querySelector('a').getAttribute('href')"))
+                    if (language == "en") {
+                        capture("translate-chinese")
+                        val prefs = context.getSharedPreferences("session", 0)
+                        val id = prefs.getString("selected", null)!!
+                        scenario.onActivity { it.openNewTab() }
+                        assertFalse(containsText("显示原文"))
+                        scenario.onActivity { it.selectTab(id) }
+                        assertTrue(containsText("显示原文"))
+                    }
+                    scenario.onActivity { it.translatePage() }
+                    await { query("document.body.innerHTML") == original }
+                }
+                scenario.onActivity { it.showMenu() }
+                capture("translate-menu")
+            }
+        }
+    }
+
+    @Test fun translationPackManagerShowsThreeSharedModels() {
+        ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+            lateinit var dialog: android.app.AlertDialog
+            scenario.onActivity { dialog = it.showTranslationPacks() }
+            await {
+                var ready = false
+                scenario.onActivity {
+                    val texts = descendants(dialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                    ready = texts.containsAll(TranslationPacks.names.values) && texts.count { it == "删除" || it == "下载" } == 3
+                }
+                ready
+            }
+            capture("translate-packs")
+            scenario.onActivity { dialog.dismiss() }
+        }
+    }
+
+    @Test fun missingLanguagePackRequiresConfirmation() {
+        // Only for a disposable emulator. Remove and re-download its Japanese test pack.
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("cycleTestPack") == "true")
+        fun installed() = com.google.android.gms.tasks.Tasks.await(TranslationPacks.installed(), 15, java.util.concurrent.TimeUnit.SECONDS)
+        org.junit.Assume.assumeTrue(installed().containsAll(listOf("zh", "ja")))
+        fun changePack(remove: Boolean) {
+            lateinit var task: com.google.android.gms.tasks.Task<Void>
+            instrumentation.runOnMainSync { task = TranslationPacks.change("ja", remove) }
+            com.google.android.gms.tasks.Tasks.await(task, 180, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        changePack(true)
+        try {
+            assertEquals(listOf("ja"), TranslationPacks.required("ja") - installed())
+            FixtureServer(context).use { server ->
+                server.customResponse = { _, _ ->
+                    FixtureResponse("""<html lang="ja"><meta charset="utf-8">
+                        <meta name="viewport" content="width=device-width,initial-scale=1">
+                        <article style="margin:24px;color:#203834;line-height:1.8">
+                        <h2>湖のほとりを歩く</h2>湖を訪れるなら早朝がおすすめです。水面は静かで、空気が澄んでいます。
+                        </article></html>""".toByteArray(), "text/html")
+                }
+                val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+                    .setData(Uri.parse(server.base + "/ja"))
+                ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                    await {
+                        var loaded = false
+                        scenario.onActivity { a -> loaded = descendants(a.window.decorView).filterIsInstance<WebView>()
+                            .any { it.url == server.base + "/ja" && it.progress == 100 } }
+                        loaded
+                    }
+                    scenario.onActivity { it.translatePage() }
+                    await {
+                        var ready = false
+                        scenario.onActivity { a -> ready = descendants(a.window.decorView).filterIsInstance<TextView>()
+                            .any { it.isShown && it.text == "下载并翻译" } }
+                        ready
+                    }
+                    lateinit var prompt: android.app.AlertDialog
+                    scenario.onActivity { prompt = it.confirmPackDownload(listOf("ja")) {} }
+                    capture("translate-download")
+                    scenario.onActivity { prompt.dismiss() }
+                    assertFalse("ja" in installed())
+                }
+            }
+        } finally {
+            changePack(false)
+        }
+        assertTrue("ja" in installed())
+    }
+
     private fun records(a: MainActivity) = descendants(a.window.decorView).filterIsInstance<HistoryView>().single { it.table == "bookmarks" }
     private fun list(a: MainActivity) = descendants(records(a)).filterIsInstance<ListView>().single()
     private fun descendants(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(descendants(v.getChildAt(i))) }

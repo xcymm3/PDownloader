@@ -90,6 +90,12 @@ internal class BrowserIcon @JvmOverloads constructor(context: Context, private v
             canvas.drawPath(path, paint)
         }
         when (kind) {
+            "translate" -> {
+                line(2f, 5f, 15f, 5f); line(8f, 2f, 8f, 5f)
+                path.reset(); path.moveTo(12f, 5f); path.quadTo(11f, 12f, 3f, 16f); canvas.drawPath(path, paint)
+                path.reset(); path.moveTo(5f, 8f); path.quadTo(7f, 12f, 11f, 14f); canvas.drawPath(path, paint)
+                line(12f, 21f, 17f, 9f, 22f, 21f); line(14f, 17f, 20f, 17f)
+            }
             "brightness" -> {
                 canvas.drawCircle(12f, 12f, 4f, paint)
                 line(12f, 2f, 12f, 4f); line(12f, 20f, 12f, 22f)
