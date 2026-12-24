@@ -35,7 +35,8 @@ internal fun Context.action(value: String, block: () -> Unit) = label(value).app
 internal class BrowserIcon @JvmOverloads constructor(context: Context, private val kind: String = "home", description: String = "", onClick: () -> Unit = {}) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.9f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val path = Path()
-    private val navigationDrawable = when (kind) {
+    private val iconDrawable = when (kind) {
+        "home" -> R.drawable.toolbar_home
         "nav_browse" -> R.drawable.nav_browse
         "nav_downloading" -> R.drawable.nav_downloading
         "nav_downloaded" -> R.drawable.nav_downloaded
@@ -59,8 +60,9 @@ internal class BrowserIcon @JvmOverloads constructor(context: Context, private v
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        navigationDrawable?.let { drawable ->
-            if (selectedIcon) {
+        iconDrawable?.let { drawable ->
+            val home = kind == "home"
+            if (!home && selectedIcon) {
                 paint.style = Paint.Style.FILL
                 paint.color = context.color(R.color.nav_selected_background)
                 val halfWidth = context.dp(28).toFloat()
@@ -68,11 +70,15 @@ internal class BrowserIcon @JvmOverloads constructor(context: Context, private v
                 canvas.drawRoundRect(width / 2f - halfWidth, height / 2f - halfHeight,
                     width / 2f + halfWidth, height / 2f + halfHeight, halfHeight, halfHeight, paint)
             }
-            val size = context.dp(24)
+            val size = context.dp(if (home) glyphSizeDp else 24)
             val left = (width - size) / 2
             val top = (height - size) / 2
             drawable.setBounds(left, top, left + size, top + size)
-            drawable.setTint(context.color(if (selectedIcon) R.color.nav_selected else R.color.nav_unselected))
+            drawable.setTint(foregroundColor ?: context.color(when {
+                home -> R.color.ink
+                selectedIcon -> R.color.nav_selected
+                else -> R.color.nav_unselected
+            }))
             drawable.alpha = if (isEnabled) 255 else 85
             drawable.draw(canvas)
             return
@@ -154,7 +160,6 @@ internal class BrowserIcon @JvmOverloads constructor(context: Context, private v
                 paint.style = Paint.Style.FILL; paint.textSize = 11f; paint.textAlign = Paint.Align.CENTER; paint.isFakeBoldText = true
                 canvas.drawText(if (counter > 99) "∞" else counter.toString(), 12f, 16f, paint); paint.isFakeBoldText = false
             }
-            "home" -> { line(3f, 11f, 12f, 3f, 21f, 11f); line(6f, 9f, 6f, 21f, 10f, 21f, 10f, 15f, 14f, 15f, 14f, 21f, 18f, 21f, 18f, 9f) }
             "download" -> { line(12f, 3f, 12f, 15f, 7f, 10f); line(12f, 15f, 17f, 10f); line(4f, 16f, 4f, 21f, 20f, 21f, 20f, 16f) }
             "done" -> { canvas.drawRoundRect(3f, 3f, 21f, 21f, 3f, 3f, paint); line(7f, 12f, 10f, 15f, 17f, 8f) }
             "reload" -> { canvas.drawArc(4f, 4f, 20f, 20f, 35f, 290f, false, paint); line(15f, 3f, 20f, 5f, 18f, 10f) }
