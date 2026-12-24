@@ -3,7 +3,10 @@
     <color name="nav_unselected">#A6A9B1</color>
     <color name="nav_selected_background">#4E2E2B</color>
     <color name="surface">#141414</color>
-    <color name="dialog_surface">#242428</color>
+    <color name="dialog_surface">#262626</color>
+    <color name="dialog_action">#FF8075</color>
+    <color name="dialog_action_surface">#3D2B2B</color>
+    <color name="dialog_outline">#454545</color>
     <color name="surface_secondary">#252525</color>
     <color name="ink">#E8EAED</color>
     <color name="muted">#BDC1C6</color>

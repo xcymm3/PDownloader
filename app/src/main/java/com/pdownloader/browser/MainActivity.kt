@@ -1,7 +1,6 @@
 package com.pdownloader.browser
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -542,7 +541,7 @@ class MainActivity : ThemedActivity() {
             confirmRecovery(recovery, group, file)
             return
         }
-        AlertDialog.Builder(this).setTitle("下载文件？").setMessage("$title\n${bytes(length)}")
+        browserDialog("下载文件？").setMessage("$title\n${bytes(length)}")
             .setNegativeButton("取消", null)
             .setPositiveButton("下载") { _, _ -> submitDownloads(listOf(group to file)) }
             .showStyled()
@@ -550,7 +549,7 @@ class MainActivity : ThemedActivity() {
 
     private fun offerExternal(uri: Uri) {
         if (uri.scheme !in setOf("mailto", "tel", "sms", "geo", "intent")) { toast("暂不支持此链接类型"); return }
-        AlertDialog.Builder(this).setTitle("在其他应用中打开？").setMessage(uri.toString().take(200))
+        browserDialog("在其他应用中打开？").setMessage(uri.toString().take(200))
             .setNegativeButton("取消", null).setPositiveButton("打开") { _, _ ->
                 val external = if (uri.scheme == "intent") runCatching { Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME) }.getOrNull()
                     else Intent(Intent.ACTION_VIEW, uri)
@@ -605,7 +604,7 @@ class MainActivity : ThemedActivity() {
     }
     private fun showAbout() {
         val project = PROJECT_URL
-        AlertDialog.Builder(this).setTitle("关于 PDownloader")
+        browserDialog("关于 PDownloader")
             .setMessage("版本 ${BuildConfig.VERSION_NAME}\n作者 xcymm3\n\n$project")
             .setNegativeButton("关闭", null)
             .setPositiveButton("打开 GitHub") { _, _ -> load(project) }.showStyled()
@@ -1051,7 +1050,7 @@ class MainActivity : ThemedActivity() {
         val context = variant.requestContext ?: group.context
         val message = if (variant.id == task.variant.id) "会校验原断点或分片，再继续「${task.title}」。"
             else "将用选中的资源继续原任务「${task.title}」。地址或格式已变化，下载会从头开始。"
-        AlertDialog.Builder(this).setTitle("恢复原下载任务？").setMessage(message)
+        browserDialog("恢复原下载任务？").setMessage(message)
             .setNegativeButton("取消", null)
             .setPositiveButton("恢复") { _, _ ->
                 io.execute {
@@ -1074,7 +1073,7 @@ class MainActivity : ThemedActivity() {
         val saveToPublic = settings.saveToPublic
         val add = { requestDownloadStorage(saveToPublic) { enqueueDownloads(snapshot, saveToPublic) } }
         if (settings.warnOnMetered && getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered) {
-            AlertDialog.Builder(this).setTitle("使用按流量计费的网络？")
+            browserDialog("使用按流量计费的网络？")
                 .setMessage("当前网络可能产生流量费用。")
                 .setNegativeButton("取消", null).setPositiveButton("继续下载") { _, _ -> add() }.showStyled()
         } else add()

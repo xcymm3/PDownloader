@@ -493,7 +493,7 @@ class DownloadsView(
 
     private fun renameTask(task: DownloadTask) {
         val input = EditText(activity).apply { setText(task.title); setSingleLine(true) }
-        AlertDialog.Builder(activity).setTitle("修改显示名称").setMessage("只修改列表中显示的名称。")
+        activity.browserDialog("修改显示名称").setMessage("只修改列表中显示的名称。")
             .setView(input).setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
                 val title = input.text.toString().trim().take(200)
                 if (title.isNotEmpty()) io.execute { repository.update(task.id) { it.copy(title = title) } }
@@ -517,17 +517,18 @@ class DownloadsView(
             "格式：$format",
             "保存位置：$location"
         ).joinToString("\n\n")
-        return AlertDialog.Builder(activity).setTitle("详细信息").setMessage(details).setPositiveButton("关闭", null).showStyled()
+        return activity.browserDialog("详细信息").setMessage(details).setPositiveButton("关闭", null).showStyled()
     }
 
     internal fun confirmTaskDeletion(task: DownloadTask): AlertDialog {
-        val confirmation = AlertDialog.Builder(activity).setNegativeButton("取消", null)
-        if (task.state == TaskState.COMPLETE) {
-            confirmation.setTitle("删除文件？")
-                .setMessage("将同时删除本地文件和下载记录，无法撤销。\n\n${task.title}")
+        val completed = task.state == TaskState.COMPLETE
+        val confirmation = activity.browserDialog(if (completed) "确定删除？" else "删除下载任务？")
+            .setNegativeButton("取消", null)
+        if (completed) {
+            confirmation.setMessage("本地文件和下载记录将被永久删除，无法恢复。\n${task.title}")
                 .setPositiveButton("删除") { _, _ -> deleteFromQueue { repository.forget(task.id, true) } }
         } else {
-            confirmation.setTitle("删除下载任务？").setMessage("将停止下载并清理临时文件。\n\n${task.title}")
+            confirmation.setMessage("将停止下载并清理临时文件。\n${task.title}")
                 .setPositiveButton("删除") { _, _ ->
                     deleteFromQueue {
                         synchronized(repository) {

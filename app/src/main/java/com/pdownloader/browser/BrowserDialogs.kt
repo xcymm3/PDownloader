@@ -6,22 +6,35 @@ import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
+import android.widget.Space
 import android.widget.TextView
+
+internal fun Context.browserDialog(title: String): AlertDialog.Builder =
+    AlertDialog.Builder(this).setCustomTitle(label(title, 18f).apply {
+        gravity = Gravity.CENTER
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        setPadding(dp(20), dp(24), dp(20), dp(10))
+        if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+    })
 
 internal fun AlertDialog.Builder.showStyled(): AlertDialog = create().showStyled()
 
 internal fun AlertDialog.showStyled(): AlertDialog = apply {
     show()
     window?.apply {
-        setBackgroundDrawable(InsetDrawable(context.shape(R.color.dialog_surface, 24), context.dp(12)))
+        setGravity(Gravity.CENTER)
+        setBackgroundDrawable(InsetDrawable(context.shape(R.color.dialog_surface, 16), context.dp(12)))
         setDimAmount(.52f)
     }
     findViewById<TextView>(android.R.id.message)?.apply {
+        gravity = Gravity.CENTER
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
         setTextColor(context.color(R.color.muted))
         textSize = 15f
         setLineSpacing(context.dp(2).toFloat(), 1f)
@@ -37,28 +50,36 @@ internal fun AlertDialog.showStyled(): AlertDialog = apply {
             textSize = 15f
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             minHeight = context.dp(48)
-            minWidth = context.dp(96)
+            minWidth = 0
             setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
-            setTextColor(context.color(if (primary) R.color.on_accent else R.color.ink))
+            setTextColor(context.color(if (primary) R.color.dialog_action else R.color.ink))
             backgroundTintList = null
-            background = context.dialogPill(primary)
-            (layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
-                params.setMargins(context.dp(5), context.dp(4), context.dp(5), context.dp(4))
-                layoutParams = params
-            }
+            background = context.dialogButtonBackground(primary)
         }
     }
     (buttons.firstOrNull()?.parent as? LinearLayout)?.apply {
         isBaselineAligned = false
-        clipToPadding = false
-        setPadding(context.dp(15), context.dp(16), context.dp(15), context.dp(16))
+        setPadding(context.dp(20), context.dp(20), context.dp(20), context.dp(20))
+        // The platform button bar normally reserves the left side for a spacer.
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child is Space) child.visibility = View.GONE
+        }
+        buttons.forEachIndexed { index, button ->
+            button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (index > 0) marginStart = context.dp(12)
+            }
+        }
     }
 }
 
-private fun Context.dialogPill(highlight: Boolean): RippleDrawable {
-    val fill = if (highlight) R.color.accent else R.color.home_search
-    val ripple = if (highlight) R.color.on_accent else R.color.ink
-    return RippleDrawable(ColorStateList.valueOf(color(ripple) and 0x22FFFFFF), shape(fill, 48), null)
+private fun Context.dialogButtonBackground(highlight: Boolean): RippleDrawable {
+    val fill = if (highlight) R.color.dialog_action_surface else R.color.dialog_surface
+    val background = shape(fill, 5).apply {
+        if (!highlight) setStroke(dp(1), color(R.color.dialog_outline))
+    }
+    val ripple = if (highlight) R.color.dialog_action else R.color.ink
+    return RippleDrawable(ColorStateList.valueOf(color(ripple) and 0x22FFFFFF), background, null)
 }
 
 internal fun Context.showOptions(
@@ -79,12 +100,12 @@ internal fun Context.showOptions(
             row.text = getItem(position)
             row.isActivated = active
             row.typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            row.setTextColor(context.color(if (active) R.color.on_accent else R.color.ink))
-            row.background = context.dialogPill(active)
+            row.setTextColor(context.color(if (active) R.color.dialog_action else R.color.ink))
+            row.background = context.dialogButtonBackground(active)
             return row
         }
     }
-    val builder = AlertDialog.Builder(this).setTitle(title).setNegativeButton(cancelLabel, null)
+    val builder = browserDialog(title).setNegativeButton(cancelLabel, null)
     if (selected in options.indices) {
         builder.setSingleChoiceItems(adapter, selected) { dialog, index ->
             dialog.dismiss()

@@ -124,7 +124,19 @@ class MediaUiTest {
                     assertTrue(warning.contains(title) && warning.contains("本地文件和下载记录"))
                 }
                 capture("completed-delete-confirmation")
-                scenario.onActivity { confirmation.cancel() }
+                scenario.onActivity {
+                    val window = confirmation.window!!
+                    assertEquals(android.view.Gravity.CENTER, window.attributes.gravity)
+                    val heading = descendants(window.decorView).filterIsInstance<TextView>().single { it.text == "确定删除？" }
+                    assertEquals(android.view.Gravity.CENTER, heading.gravity)
+                    assertTrue(heading.typeface.isBold)
+                    assertEquals(android.view.Gravity.CENTER, confirmation.findViewById<TextView>(android.R.id.message).gravity)
+                    val cancel = confirmation.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
+                    val delete = confirmation.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                    assertTrue(cancel.width > 0 && kotlin.math.abs(cancel.width - delete.width) <= 1)
+                    assertTrue(cancel.right < delete.left)
+                    confirmation.cancel()
+                }
                 assertEquals(completed, repository.get(completed.id))
             }
         } finally {

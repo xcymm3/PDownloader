@@ -159,21 +159,21 @@ class SettingsActivity : ThemedActivity() {
         val store = SitePermissionStore(this)
         val grants = store.grants().sortedWith(compareBy({ it.first }, { it.second.ordinal }))
         if (grants.isEmpty()) {
-            AlertDialog.Builder(this).setTitle("网站权限").setMessage("暂无已授权的网站。")
+            browserDialog("网站权限").setMessage("暂无已授权的网站。")
                 .setNegativeButton("关闭", null).showStyled()
             return
         }
         val sites = grants.map { (site, capability) -> "$site\n${capability.label} · 已允许" }
         showOptions("网站权限", sites, cancelLabel = "关闭") { index ->
             val (site, capability) = grants[index]
-            AlertDialog.Builder(this).setTitle("撤销${capability.label}权限？").setMessage(site)
+            browserDialog("撤销${capability.label}权限？").setMessage(site)
                 .setNegativeButton("取消", null).setPositiveButton("撤销") { _, _ -> store.revoke(site, capability); showSitePermissions() }
                 .showStyled()
         }
     }
 
     private fun confirmClearCookies() {
-        AlertDialog.Builder(this).setTitle("清除所有网站的 Cookie？")
+        browserDialog("清除所有网站的 Cookie？")
             .setMessage("网站可能需要重新登录。浏览历史、收藏夹和下载文件会保留。")
             .setNegativeButton("取消", null)
             .setPositiveButton("清除") { _, _ ->

@@ -25,7 +25,7 @@ internal class ShareRecognition(
 
     fun start(url: String, userAgent: String, adapter: SiteAdapter) {
         cancel()
-        val dialog = AlertDialog.Builder(activity).setTitle("正在识别")
+        val dialog = activity.browserDialog("正在识别")
             .setMessage("正在获取分享链接中的资源。")
             .setNegativeButton("取消") { _, _ -> cancel() }
             .setPositiveButton("打开原网页", null)

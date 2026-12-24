@@ -140,7 +140,7 @@ internal class WebsiteAccess(private val activity: Activity, private val isActiv
         pending = request
         if (capabilities.all { store.allows(site, it) }) requestAndroid(request)
         else {
-            dialog = AlertDialog.Builder(activity).setTitle("网站权限")
+            dialog = activity.browserDialog("网站权限")
                 .setMessage("$site\n请求使用${capabilities.joinToString("、") { it.label }}。你可以在设置中撤销授权。")
                 .setNegativeButton("拒绝") { _, _ -> finish(request, false) }
                 .setPositiveButton("允许") { _, _ -> requestAndroid(request) }

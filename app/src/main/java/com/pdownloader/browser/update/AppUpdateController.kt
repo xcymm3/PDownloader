@@ -2,6 +2,7 @@ package com.pdownloader.browser.update
 
 import android.app.Activity
 import android.app.AlertDialog
+import com.pdownloader.browser.browserDialog
 import com.pdownloader.browser.showStyled
 import android.app.DownloadManager
 import android.content.ClipData
@@ -89,8 +90,7 @@ internal class AppUpdateController(private val activity: Activity) {
                     if (manual) toast("当前已是最新版本")
                 } else {
                     val ready = pending()?.release == release
-                    show(AlertDialog.Builder(activity)
-                        .setTitle("检测到新版本 ${release.version}")
+                    show(activity.browserDialog("检测到新版本 ${release.version}")
                         .setMessage(if (ready) "可以继续安装此更新。" else "立即更新将自动下载安装包。下载完成后，请在 Android 安装页面确认更新。")
                         .setOnCancelListener { rememberCheck() }
                         .setNegativeButton("稍后更新") { _, _ -> rememberCheck() }
@@ -168,8 +168,7 @@ internal class AppUpdateController(private val activity: Activity) {
 
     private fun install(id: Long, apk: File) {
         if (!activity.packageManager.canRequestPackageInstalls()) {
-            show(AlertDialog.Builder(activity)
-                .setTitle("允许安装更新")
+            show(activity.browserDialog("允许安装更新")
                 .setMessage("更新已下载并通过校验。请在 Android 设置中为 PDownloader 开启「允许来自此来源」，返回后继续安装。")
                 .setNegativeButton("稍后", null)
                 .setPositiveButton("前往设置") { _, _ ->

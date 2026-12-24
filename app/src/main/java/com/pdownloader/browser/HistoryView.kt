@@ -1,7 +1,6 @@
 package com.pdownloader.browser
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.RippleDrawable
@@ -147,13 +146,13 @@ open class HistoryView(
     fun clearRecords() { check(!bookmarks); read { store.clearHistory(); store.list(table) } }
 
     private fun confirmDelete(record: PageRecord) {
-        AlertDialog.Builder(activity).setTitle(if (bookmarks) "删除这条收藏？" else "删除这条历史记录？")
+        activity.browserDialog(if (bookmarks) "删除这条收藏？" else "删除这条历史记录？")
             .setMessage(record.title).setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ -> deleteRecord(record.id) }.showStyled()
     }
 
     private fun confirmClear() {
-        AlertDialog.Builder(activity).setTitle("清空全部浏览历史？").setMessage("此操作无法撤销，收藏夹将保留。")
+        activity.browserDialog("清空全部浏览历史？").setMessage("此操作无法撤销，收藏夹将保留。")
             .setNegativeButton("取消", null).setPositiveButton("清空") { _, _ -> clearRecords() }.showStyled()
     }
     private fun read(operation: () -> List<PageRecord>) {
