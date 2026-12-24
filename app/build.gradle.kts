@@ -15,8 +15,8 @@ android {
         applicationId = "com.pdownloader.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.3.13"
+        versionCode = 20
+        versionName = "0.3.14"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { buildConfig = true }
