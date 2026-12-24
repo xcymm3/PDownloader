@@ -641,7 +641,7 @@ class MainActivity : ThemedActivity() {
     }
     private fun showAbout() {
         val project = PROJECT_URL
-        browserDialog("关于 PDownloader")
+        browserDialog("关于 ${getString(R.string.app_name)}")
             .setMessage("版本 ${BuildConfig.VERSION_NAME}\n作者 xcymm3\n\n$project")
             .setNegativeButton("关闭", null)
             .setPositiveButton("打开 GitHub") { _, _ -> load(project) }.showStyled()

@@ -48,7 +48,7 @@ internal fun fetchNewRelease(installed: ReleaseVersion): AppRelease? {
         connection.readTimeout = 10000
         connection.instanceFollowRedirects = false
         connection.setRequestProperty("Accept", "application/vnd.github+json")
-        connection.setRequestProperty("User-Agent", "PDownloader/$installed")
+        connection.setRequestProperty("User-Agent", "PikoBrowser/$installed")
         if (connection.responseCode == 404) return null
         if (connection.responseCode != 200) throw UpdateProblem("GitHub 暂时无法提供版本信息，请稍后重试")
         val json = connection.inputStream.use { input ->

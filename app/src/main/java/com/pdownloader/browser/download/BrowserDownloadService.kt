@@ -125,7 +125,7 @@ class BrowserDownloadService : Service() {
     private fun notification(text: String, task: DownloadTask? = null): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra("section", 1), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val pause = PendingIntent.getService(this, 1, Intent(this, BrowserDownloadService::class.java).setAction("pause-all"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = Notification.Builder(this, CHANNEL).setContentTitle("PDownloader").setContentText(text)
+        val notification = Notification.Builder(this, CHANNEL).setContentTitle(getString(R.string.app_name)).setContentText(text)
             .setSmallIcon(R.drawable.ic_download_notification).setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause), "暂停全部", pause).build())
         if (task != null) {

@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.EditText
 import android.widget.ListView
+import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -40,6 +41,8 @@ class HomeHistoryTest {
                 activity.navigateHome()
                 val home = descendants(activity.window.decorView).filterIsInstance<HomePageView>().single()
                 assertTrue(home.isShown)
+                assertEquals("PikoBrowser", activity.applicationInfo.loadLabel(activity.packageManager).toString())
+                assertTrue(descendants(home).filterIsInstance<TextView>().any { it.text == "PikoBrowser" })
                 assertFalse(home.submit())
                 assertEquals(6, home.sites.size)
                 for (width in listOf(320, 375, 414, 768)) {

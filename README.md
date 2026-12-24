@@ -1,6 +1,6 @@
-# PDownloader
+# PikoBrowser
 
-PDownloader 是一款免费开源的安卓浏览器，支持识别网页中的图片和视频、管理下载任务，以及离线播放。浏览网页时，可以直接查看本页找到的资源，选择需要的内容下载，再到应用里查看或播放。
+PikoBrowser（原名 PDownloader）是一款免费开源的安卓浏览器，支持识别网页中的图片和视频、管理下载任务，以及离线播放。浏览网页时，可以直接查看本页找到的资源，选择需要的内容下载，再到应用里查看或播放。
 
 [下载最新正式 APK](https://github.com/xcymm3/PDownloader/releases/latest) · [反馈问题](https://github.com/xcymm3/PDownloader/issues) · [MIT 许可证](LICENSE)
 
@@ -8,7 +8,7 @@ PDownloader 是一款免费开源的安卓浏览器，支持识别网页中的�
 
 ## 下载安装
 
-打开上方下载链接，在发布页的 Assets 中选择 `PDownloader-版本号.apk`。下载完成后打开安装包，按 Android 的提示允许当前来源安装应用。
+打开上方下载链接，在发布页的 Assets 中选择 `PDownloader-版本号.apk`。为兼容旧版应用内更新，安装包文件名沿用原名。下载完成后打开安装包，按 Android 的提示允许当前来源安装应用。
 
 更新时直接安装新版正式 APK。正常覆盖升级会保留下载记录、浏览历史和收藏，请勿先卸载旧版。应用也支持在设置中检查更新，自动下载安装包后，由你在系统安装页面确认。
 
@@ -42,7 +42,7 @@ PDownloader 是一款免费开源的安卓浏览器，支持识别网页中的�
 
 已下载的文件按视频、图片和其他分类。PDF、ZIP、音频等普通文件归入“其他”，可交给手机上的对应应用打开。文件卡片支持长按分享、导出、重命名或删除。
 
-也可以从其他应用把网页链接分享到 PDownloader。B 站视频页支持选择单文件版本，以及站点对当前用户提供的 H.264 视频与 AAC 音轨版本。选择「音视频合并」会下载两条轨道并保存为一个 MP4。可识别的 b23.tv 短链接也能用于分享识别。
+也可以从其他应用把网页链接分享到 PikoBrowser。B 站视频页支持选择单文件版本，以及站点对当前用户提供的 H.264 视频与 AAC 音轨版本。选择「音视频合并」会下载两条轨道并保存为一个 MP4。可识别的 b23.tv 短链接也能用于分享识别。
 
 ### 播放视频、查看图片
 
@@ -95,13 +95,13 @@ PDownloader 是一款免费开源的安卓浏览器，支持识别网页中的�
 
 ## 浏览与权限
 
-PDownloader 启用 Safe Browsing，不放行证书错误，禁止 HTTPS 网页加载 HTTP 混合资源。访问普通 HTTP 网站时，连接本身不受 TLS 加密保护。
+PikoBrowser 启用 Safe Browsing，不放行证书错误，禁止 HTTPS 网页加载 HTTP 混合资源。访问普通 HTTP 网站时，连接本身不受 TLS 加密保护。
 
 网页上传使用 Android 系统文件选择器。站点权限和 Cookie 可以在“设置 → 隐私和网站”中管理。请保持手机的系统 WebView 更新。
 
 ## 反馈问题
 
-请到 [GitHub Issues](https://github.com/xcymm3/PDownloader/issues) 提交问题，附上手机型号、Android 版本、PDownloader 版本，以及能重现问题的操作步骤。截图或报错文字也有助于排查。
+请到 [GitHub Issues](https://github.com/xcymm3/PDownloader/issues) 提交问题，附上手机型号、Android 版本、PikoBrowser 版本，以及能重现问题的操作步骤。截图或报错文字也有助于排查。
 
 反馈网站问题时，可以提供公开可访问的页面地址。请勿附上账号密码、Cookie、令牌或带有个人凭据的完整下载链接。
 

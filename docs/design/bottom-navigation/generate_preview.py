@@ -24,7 +24,7 @@ def text(x, y, value, size=18, color='#25262A', weight=400, anchor='start'):
     parts.append(f'<text x="{x}" y="{y}" font-family="Microsoft YaHei, sans-serif" font-size="{size}" fill="{color}" font-weight="{weight}" text-anchor="{anchor}">{value}</text>')
 def icon(name, x, y, size, color):
     parts.append(f'<g transform="translate({x} {y}) scale({size/24})" fill="none" color="{color}" stroke="{color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{icons[name]}</g>')
-text(56, 75, 'PDownloader', 38, weight=600)
+text(56, 75, 'PikoBrowser', 38, weight=600)
 text(56, 115, '主页与底部导航 · SVG 图标', 21, '#707176')
 text(1144, 76, '设计预览  /  03', 15, '#818286', anchor='end')
 parts.append('<path d="M56 149H1144" stroke="#DDDEDA"/>')

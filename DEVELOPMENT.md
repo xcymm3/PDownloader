@@ -1,4 +1,4 @@
-# PDownloader 开发与实现说明
+# PikoBrowser 开发与实现说明
 
 安装和日常使用请阅读 [README](README.md)。本文保留功能实现范围、构建命令和测试说明。
 

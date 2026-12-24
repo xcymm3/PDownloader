@@ -44,7 +44,7 @@ class HomePageView(
         isFillViewport = true
         setBackgroundColor(activity.color(R.color.surface))
         val body = activity.column().apply { setPadding(activity.dp(20), activity.dp(64), activity.dp(20), activity.dp(32)) }
-        body.addView(activity.label("PDownloader", 26f).apply {
+        body.addView(activity.label(activity.getString(R.string.app_name), 26f).apply {
             gravity = Gravity.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }, LinearLayout.LayoutParams(-1, activity.dp(48)))
         val field = activity.row().apply { background = activity.shape(R.color.home_search, 30) }

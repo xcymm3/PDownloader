@@ -140,7 +140,7 @@ class FixtureServer(private val context: Context) : Closeable {
     }
     private fun page() = """
         <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>PDownloader 本地下载测试</title><style>:root{color-scheme:light dark}body{font:16px sans-serif;padding:20px}video{width:100%;max-height:40vh}img{width:96px;height:96px;image-rendering:pixelated}a{display:block;padding:12px}</style>
+        <title>PikoBrowser 本地下载测试</title><style>:root{color-scheme:light dark}body{font:16px sans-serif;padding:20px}video{width:100%;max-height:40vh}img{width:96px;height:96px;image-rendering:pixelated}a{display:block;padding:12px}</style>
         <h1>视频与图片下载测试</h1><p>全部媒体由应用内本地服务器提供，不依赖外部网站。点击右下方入口选择并下载，再到“已下载”离线播放。</p>
         <video controls poster="$base/picture.png"><source src="$base/sample.mp4" type="video/mp4" label="原始 MP4"><source src="$base/sample.mp4?version=2" type="video/mp4" label="备用版本"></video>
         <p>HLS 清单有两条测试版本，实际分片相同；用于验证版本分组。</p>

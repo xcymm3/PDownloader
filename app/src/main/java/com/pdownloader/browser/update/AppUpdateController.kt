@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.pdownloader.browser.BuildConfig
+import com.pdownloader.browser.R
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
@@ -25,6 +26,7 @@ internal class AppUpdateController(private val activity: Activity) {
     private data class Pending(val id: Long, val release: AppRelease, val autoInstall: Boolean)
 
     private val context = activity.applicationContext
+    private val appName = context.getString(R.string.app_name)
     private val preferences = context.getSharedPreferences("app_update", Context.MODE_PRIVATE)
     private val downloads = context.getSystemService(DownloadManager::class.java)
     private val installed = requireNotNull(ReleaseVersion.parse(BuildConfig.VERSION_NAME))
@@ -114,7 +116,7 @@ internal class AppUpdateController(private val activity: Activity) {
             } else {
                 previous?.let(::discard)
                 val request = DownloadManager.Request(Uri.parse(release.downloadUrl))
-                    .setTitle("PDownloader ${release.version} 更新")
+                    .setTitle("$appName ${release.version} 更新")
                     .setMimeType("application/octet-stream")
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                     .setVisibleInDownloadsUi(false)
@@ -169,7 +171,7 @@ internal class AppUpdateController(private val activity: Activity) {
     private fun install(id: Long, apk: File) {
         if (!activity.packageManager.canRequestPackageInstalls()) {
             show(activity.browserDialog("允许安装更新")
-                .setMessage("更新已下载并通过校验。请在 Android 设置中为 PDownloader 开启「允许来自此来源」，返回后继续安装。")
+                .setMessage("更新已下载并通过校验。请在 Android 设置中为 $appName 开启「允许来自此来源」，返回后继续安装。")
                 .setNegativeButton("稍后", null)
                 .setPositiveButton("前往设置") { _, _ ->
                     preferences.edit().putLong("permission_for", id).apply()
@@ -186,7 +188,7 @@ internal class AppUpdateController(private val activity: Activity) {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
             activity.startActivity(Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
-                clipData = ClipData.newRawUri("PDownloader 更新", uri)
+                clipData = ClipData.newRawUri("$appName 更新", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         } catch (_: Exception) {

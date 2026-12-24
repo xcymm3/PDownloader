@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1050" viewBox="0 0 1200 1050">
 <rect width="1200" height="1050" fill="#F5F5F3"/>
-<text x="56" y="75" font-family="Microsoft YaHei, sans-serif" font-size="38" fill="#25262A" font-weight="600" text-anchor="start">PDownloader</text>
+<text x="56" y="75" font-family="Microsoft YaHei, sans-serif" font-size="38" fill="#25262A" font-weight="600" text-anchor="start">PikoBrowser</text>
 <text x="56" y="115" font-family="Microsoft YaHei, sans-serif" font-size="21" fill="#707176" font-weight="400" text-anchor="start">主页与底部导航 · SVG 图标</text>
 <text x="1144" y="76" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#818286" font-weight="400" text-anchor="end">设计预览  /  03</text>
 <path d="M56 149H1144" stroke="#DDDEDA"/>
