@@ -28,14 +28,14 @@ internal class ShareRecognition(
         val dialog = AlertDialog.Builder(activity).setTitle("正在识别")
             .setMessage("正在获取分享链接中的资源。")
             .setNegativeButton("取消") { _, _ -> cancel() }
-            .setNeutralButton("打开原网页", null)
+            .setPositiveButton("打开原网页", null)
             .create()
         val lookup = Lookup(dialog)
         current = lookup
         dialog.setOnCancelListener { if (current === lookup) cancel() }
         dialog.setOnDismissListener { if (current === lookup) cancel() }
-        dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+        dialog.showStyled()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (current === lookup) {
                 cancel()
                 openPage(url, null)

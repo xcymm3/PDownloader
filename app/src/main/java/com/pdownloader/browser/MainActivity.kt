@@ -545,7 +545,7 @@ class MainActivity : ThemedActivity() {
         AlertDialog.Builder(this).setTitle("下载文件？").setMessage("$title\n${bytes(length)}")
             .setNegativeButton("取消", null)
             .setPositiveButton("下载") { _, _ -> submitDownloads(listOf(group to file)) }
-            .show()
+            .showStyled()
     }
 
     private fun offerExternal(uri: Uri) {
@@ -563,7 +563,7 @@ class MainActivity : ThemedActivity() {
                     if (safe.data?.scheme in setOf("file", "content", "javascript", "data", null)) { toast("无法打开此链接"); return@apply }
                     runCatching { startActivity(safe) }.onFailure { toast("没有可以打开此链接的应用") }
                 }
-            }.show()
+            }.showStyled()
     }
 
     private fun updateToolbar() {
@@ -608,7 +608,7 @@ class MainActivity : ThemedActivity() {
         AlertDialog.Builder(this).setTitle("关于 PDownloader")
             .setMessage("版本 ${BuildConfig.VERSION_NAME}\n作者 xcymm3\n\n$project")
             .setNegativeButton("关闭", null)
-            .setPositiveButton("打开 GitHub") { _, _ -> load(project) }.show()
+            .setPositiveButton("打开 GitHub") { _, _ -> load(project) }.showStyled()
     }
 
     private fun bookmark() {
@@ -1066,7 +1066,7 @@ class MainActivity : ThemedActivity() {
                         } else toast("任务状态已变化，或该资源已有下载任务，请查看下载列表")
                     }
                 }
-            }.show()
+            }.showStyled()
     }
 
     private fun submitDownloads(snapshot: List<Pair<MediaGroup, MediaVariant>>) {
@@ -1076,7 +1076,7 @@ class MainActivity : ThemedActivity() {
         if (settings.warnOnMetered && getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered) {
             AlertDialog.Builder(this).setTitle("使用按流量计费的网络？")
                 .setMessage("当前网络可能产生流量费用。")
-                .setNegativeButton("取消", null).setPositiveButton("继续下载") { _, _ -> add() }.show()
+                .setNegativeButton("取消", null).setPositiveButton("继续下载") { _, _ -> add() }.showStyled()
         } else add()
     }
 

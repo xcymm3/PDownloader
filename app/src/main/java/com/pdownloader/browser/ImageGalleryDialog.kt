@@ -121,7 +121,7 @@ class ImageGalleryDialog(
         share?.let { callback -> actions.add("分享图片" to { callback(picture) }) }
         export?.let { callback -> actions.add("保存图片" to { callback(picture) }) }
         if (actions.isEmpty()) return
-        android.app.AlertDialog.Builder(activity).setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }.show()
+        activity.showOptions("图片操作", actions.map { it.first }) { actions[it].second() }
     }
 
     fun goTo(position: Int) {

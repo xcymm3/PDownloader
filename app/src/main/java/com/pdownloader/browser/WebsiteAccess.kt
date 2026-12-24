@@ -145,7 +145,7 @@ internal class WebsiteAccess(private val activity: Activity, private val isActiv
                 .setNegativeButton("拒绝") { _, _ -> finish(request, false) }
                 .setPositiveButton("允许") { _, _ -> requestAndroid(request) }
                 .setOnCancelListener { finish(request, false) }
-                .show()
+                .showStyled()
         }
     }
 

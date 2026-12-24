@@ -149,12 +149,12 @@ open class HistoryView(
     private fun confirmDelete(record: PageRecord) {
         AlertDialog.Builder(activity).setTitle(if (bookmarks) "删除这条收藏？" else "删除这条历史记录？")
             .setMessage(record.title).setNegativeButton("取消", null)
-            .setPositiveButton("删除") { _, _ -> deleteRecord(record.id) }.show()
+            .setPositiveButton("删除") { _, _ -> deleteRecord(record.id) }.showStyled()
     }
 
     private fun confirmClear() {
         AlertDialog.Builder(activity).setTitle("清空全部浏览历史？").setMessage("此操作无法撤销，收藏夹将保留。")
-            .setNegativeButton("取消", null).setPositiveButton("清空") { _, _ -> clearRecords() }.show()
+            .setNegativeButton("取消", null).setPositiveButton("清空") { _, _ -> clearRecords() }.showStyled()
     }
     private fun read(operation: () -> List<PageRecord>) {
         val token = ++request

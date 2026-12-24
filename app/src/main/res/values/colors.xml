@@ -5,6 +5,7 @@
     <!-- Hallmark · native browser workbench; Chrome-familiar layout; system typography.
          Pre-emit critique: Philosophy 4, Hierarchy 4, Execution 4, Specificity 5, Restraint 5, Variety 4. -->
     <color name="surface">#FFFFFF</color>
+    <color name="dialog_surface">#FFFFFF</color>
     <color name="surface_secondary">#F7F7F7</color>
     <color name="ink">#222226</color>
     <color name="muted">#616166</color>

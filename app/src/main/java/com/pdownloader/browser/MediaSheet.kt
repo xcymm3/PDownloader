@@ -150,7 +150,7 @@ class MediaSheet(
                         val input = EditText(activity).apply { setText(names[group.id] ?: group.title); isSingleLine = true }
                         AlertDialog.Builder(activity).setTitle("下载名称").setView(input).setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
                             names[group.id] = input.text.toString().take(200).ifBlank { group.title }; checkbox.text = names[group.id]
-                        }.show()
+                        }.showStyled()
                     }, LinearLayout.LayoutParams(activity.dp(40), activity.dp(48)))
                     info.addView(titleRow)
                     header.addView(info, LinearLayout.LayoutParams(0, -2, 1f)); addView(header)

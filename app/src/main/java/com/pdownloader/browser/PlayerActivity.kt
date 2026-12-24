@@ -292,10 +292,9 @@ class PlayerActivity : ThemedActivity() {
 
     private fun showPlaybackSpeeds() {
         val speeds = floatArrayOf(.5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-        android.app.AlertDialog.Builder(this).setTitle("播放倍速")
-            .setSingleChoiceItems(speeds.map { "${it}×" }.toTypedArray(), speeds.indexOfFirst { it == playbackSpeed }) { dialog, which ->
-                setPlaybackSpeed(speeds[which]); dialog.dismiss()
-            }.setNegativeButton("取消", null).show()
+        showOptions("播放倍速", speeds.map { "${it}×" }, speeds.indexOfFirst { it == playbackSpeed }) {
+            setPlaybackSpeed(speeds[it])
+        }
     }
 
     internal fun setPlaybackSpeed(value: Float) {

@@ -186,6 +186,14 @@ class BrowserRefreshTest {
                     assertEquals(android.content.res.Configuration.UI_MODE_NIGHT_NO, activity.resources.configuration.uiMode and mask)
                 }
                 capture("settings-light")
+                lateinit var themes: android.app.AlertDialog
+                scenario.onActivity { activity ->
+                    themes = activity.chooseTheme()
+                    assertEquals(1, themes.listView.checkedItemPosition)
+                    assertEquals(3, themes.listView.count)
+                }
+                capture("theme-options-light")
+                scenario.onActivity { themes.cancel() }
             }
         } finally {
             preferences.edit().putString("theme", previous).apply()

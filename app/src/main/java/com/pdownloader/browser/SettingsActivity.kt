@@ -54,16 +54,14 @@ abstract class ThemedActivity : Activity() {
 
     internal fun themeName() = selectedTheme(this).label
 
-    internal fun chooseTheme() {
-        AlertDialog.Builder(this).setTitle("主题")
-            .setSingleChoiceItems(BrowserTheme.entries.map { it.label }.toTypedArray(), selectedTheme(this).ordinal) { dialog, index ->
-                val theme = BrowserTheme.entries[index]
-                dialog.dismiss()
-                if (theme != appliedTheme) {
-                    themePreference(this).edit().putString("theme", theme.name).apply()
-                    recreate()
-                }
-            }.setNegativeButton(android.R.string.cancel, null).show()
+    internal fun chooseTheme(): AlertDialog {
+        return showOptions("主题", BrowserTheme.entries.map { it.label }, selectedTheme(this).ordinal) { index ->
+            val theme = BrowserTheme.entries[index]
+            if (theme != appliedTheme) {
+                themePreference(this).edit().putString("theme", theme.name).apply()
+                recreate()
+            }
+        }
     }
 }
 
@@ -119,19 +117,17 @@ class SettingsActivity : ThemedActivity() {
             }, LinearLayout.LayoutParams(-1, -2))
         }
         section("外观")
-        option("主题", themeName(), "settings", ::chooseTheme)
+        option("主题", themeName(), "settings") { chooseTheme() }
         section("播放")
         toggle("播放器手势", playback.gesturesEnabled) { playback.gesturesEnabled = it }
         section("下载")
-        val locations = arrayOf("公共下载目录", "应用私有目录")
+        val locations = listOf("公共下载目录", "应用私有目录")
         val location = option("下载到", locations[if (settings.saveToPublic) 0 else 1], "download") {}
         location.setOnClickListener {
-            AlertDialog.Builder(this).setTitle("下载到")
-                .setSingleChoiceItems(locations, if (settings.saveToPublic) 0 else 1) { dialog, index ->
-                    settings.saveToPublic = index == 0
-                    location.value.text = locations[index]
-                    dialog.dismiss()
-                }.setNegativeButton(android.R.string.cancel, null).show()
+            showOptions("下载到", locations, if (settings.saveToPublic) 0 else 1) { index ->
+                settings.saveToPublic = index == 0
+                location.value.text = locations[index]
+            }
         }
         val parallel = row().apply { setPadding(dp(16), dp(4), dp(16), dp(4)) }
         parallel.addView(label("同时下载数", 16f), LinearLayout.LayoutParams(0, dp(56), 1f))
@@ -162,15 +158,18 @@ class SettingsActivity : ThemedActivity() {
     private fun showSitePermissions() {
         val store = SitePermissionStore(this)
         val grants = store.grants().sortedWith(compareBy({ it.first }, { it.second.ordinal }))
-        val dialog = AlertDialog.Builder(this).setTitle("网站权限").setNegativeButton("关闭", null)
-        if (grants.isEmpty()) dialog.setMessage("暂无已授权的网站。")
-        else dialog.setItems(grants.map { (site, capability) -> "$site\n${capability.label} · 已允许" }.toTypedArray()) { _, index ->
+        if (grants.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("网站权限").setMessage("暂无已授权的网站。")
+                .setNegativeButton("关闭", null).showStyled()
+            return
+        }
+        val sites = grants.map { (site, capability) -> "$site\n${capability.label} · 已允许" }
+        showOptions("网站权限", sites, cancelLabel = "关闭") { index ->
             val (site, capability) = grants[index]
             AlertDialog.Builder(this).setTitle("撤销${capability.label}权限？").setMessage(site)
                 .setNegativeButton("取消", null).setPositiveButton("撤销") { _, _ -> store.revoke(site, capability); showSitePermissions() }
-                .show()
+                .showStyled()
         }
-        dialog.show()
     }
 
     private fun confirmClearCookies() {
@@ -183,7 +182,7 @@ class SettingsActivity : ThemedActivity() {
                     cookies.flush()
                     if (!isDestroyed) Toast.makeText(this, if (removed) "已清除 Cookie" else "没有可清除的 Cookie", Toast.LENGTH_SHORT).show()
                 }
-            }.show()
+            }.showStyled()
     }
 }
 

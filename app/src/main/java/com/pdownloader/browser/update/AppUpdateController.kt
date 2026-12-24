@@ -2,6 +2,7 @@ package com.pdownloader.browser.update
 
 import android.app.Activity
 import android.app.AlertDialog
+import com.pdownloader.browser.showStyled
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.Context
@@ -228,7 +229,7 @@ internal class AppUpdateController(private val activity: Activity) {
 
     private fun show(builder: AlertDialog.Builder) {
         dialog?.dismiss()
-        dialog = builder.show()
+        dialog = builder.showStyled()
     }
 
     private fun rememberCheck() {
