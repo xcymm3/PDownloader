@@ -140,7 +140,10 @@ class MainActivity : ThemedActivity() {
             }
             completedDownloads.setCategory(runCatching { DownloadCategory.valueOf(savedInstanceState.getString("downloadCategory").orEmpty()) }.getOrDefault(DownloadCategory.VIDEO))
         }
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+            root.post { TranslationPacks.prepareAll() }
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { goBack() }
         }

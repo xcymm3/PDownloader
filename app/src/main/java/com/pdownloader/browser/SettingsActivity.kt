@@ -118,8 +118,6 @@ class SettingsActivity : ThemedActivity() {
         }
         section("外观")
         option("主题", themeName(), "settings") { chooseTheme() }
-        section("网页翻译")
-        option("离线语言包", "英语、日语、韩语 → 简体中文", "translate") { showTranslationPacks() }
         section("播放")
         toggle("播放器手势", playback.gesturesEnabled) { playback.gesturesEnabled = it }
         section("下载")

@@ -11,6 +11,11 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.gms.tasks.TaskCompletionSource
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslateRemoteModel
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -200,9 +205,21 @@ class BrowserRefreshTest {
             preferences.edit().putString("theme", previous).apply()
         }
     }
-    @Test fun offlineTranslationPreservesPageAndRestoresOriginal() {
-        val packs = com.google.android.gms.tasks.Tasks.await(TranslationPacks.installed(), 15, java.util.concurrent.TimeUnit.SECONDS)
-        org.junit.Assume.assumeTrue("Install offline models first", packs.containsAll(TranslationPacks.names.keys))
+    // Repeated translation tests open multiple tabs. Keep them out of the saved session.
+    private fun withFreshTabs(block: () -> Unit) {
+        val session = context.getSharedPreferences("session", 0)
+        val tabs = session.getString("tabs", null)
+        val selected = session.getString("selected", null)
+        session.edit().remove("tabs").remove("selected").commit()
+        try {
+            block()
+        } finally {
+            session.edit().putString("tabs", tabs).putString("selected", selected).commit()
+        }
+    }
+
+    @Test fun offlineTranslationPreservesPageAndRestoresOriginal() = withFreshTabs {
+        org.junit.Assume.assumeTrue("Requires installed models", installedModels().containsAll(TranslationPacks.all))
         val pages = mapOf(
             "en" to listOf("A walk by the lake", "The best time to visit the lake is early in the morning. The water is calm and the air is fresh.",
                 "Getting there", "Take the train to the city centre. From the station, walk along the river for ten minutes.",
@@ -251,7 +268,16 @@ class BrowserRefreshTest {
                     val original = query("document.body.innerHTML")
                     if (language == "en") capture("translate-original")
                     scenario.onActivity { it.translatePage() }
-                    await { containsText("显示原文") }
+                    await(180_000) {
+                        if (containsText("重试") || containsText("选择语言")) {
+                            scenario.onActivity { a ->
+                                val labels = descendants(a.window.decorView).filterIsInstance<TextView>()
+                                    .filter { it.isShown }.map { it.text }.joinToString()
+                                fail("Translation failed for $language: $labels")
+                            }
+                        }
+                        containsText("显示原文")
+                    }
                     assertTrue(containsText(TranslationPacks.sources.getValue(language) + " ▾"))
                     val translated = query("document.querySelector('p').textContent")
                     assertNotEquals("\"${lines[1]}\"", translated)
@@ -276,77 +302,68 @@ class BrowserRefreshTest {
         }
     }
 
-    @Test fun translationPackManagerShowsThreeSharedModels() {
+    private fun installedModels(): Set<String> {
+        val check = RemoteModelManager.getInstance().getDownloadedModels(TranslateRemoteModel::class.java)
+        return Tasks.await(check, 180, TimeUnit.SECONDS).map { it.language }.toSet()
+    }
+
+    @Test fun settingsHaveNoModelManagement() {
         ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
-            lateinit var dialog: android.app.AlertDialog
-            scenario.onActivity { dialog = it.showTranslationPacks() }
-            await {
-                var ready = false
-                scenario.onActivity {
-                    val texts = descendants(dialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
-                    ready = texts.containsAll(TranslationPacks.names.values) && texts.count { it == "删除" || it == "下载" } == 3
-                }
-                ready
+            scenario.onActivity { activity ->
+                val labels = descendants(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+                assertFalse(labels.any { "语言包" in it || it == "网页翻译" })
             }
-            capture("translate-packs")
-            scenario.onActivity { dialog.dismiss() }
         }
     }
 
-    @Test fun missingLanguagePackRequiresConfirmation() {
-        // Only for a disposable emulator. Remove and re-download its Japanese test pack.
-        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("cycleTestPack") == "true")
-        fun installed() = com.google.android.gms.tasks.Tasks.await(TranslationPacks.installed(), 15, java.util.concurrent.TimeUnit.SECONDS)
-        org.junit.Assume.assumeTrue(installed().containsAll(listOf("zh", "ja")))
-        fun changePack(remove: Boolean) {
-            lateinit var task: com.google.android.gms.tasks.Task<Void>
-            instrumentation.runOnMainSync { task = TranslationPacks.change("ja", remove) }
-            com.google.android.gms.tasks.Tasks.await(task, 180, java.util.concurrent.TimeUnit.SECONDS)
+    @Test fun startupAndTabsShareModelsAndFailureCanRetryIndependently() {
+        val requests = mutableListOf<String>()
+        val tasks = mutableMapOf<String, TaskCompletionSource<Void>>()
+        val loader = TranslationModelLoader { code, _ ->
+            requests.add(code)
+            TaskCompletionSource<Void>().also { tasks[code] = it }.task
         }
-        changePack(true)
-        try {
-            assertEquals(listOf("ja"), TranslationPacks.required("ja") - installed())
-            FixtureServer(context).use { server ->
-                server.customResponse = { _, _ ->
-                    FixtureResponse("""<html lang="ja"><meta charset="utf-8">
-                        <meta name="viewport" content="width=device-width,initial-scale=1">
-                        <article style="margin:24px;color:#203834;line-height:1.8">
-                        <h2>湖のほとりを歩く</h2>湖を訪れるなら早朝がおすすめです。水面は静かで、空気が澄んでいます。
-                        </article></html>""".toByteArray(), "text/html")
-                }
-                val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
-                    .setData(Uri.parse(server.base + "/ja"))
-                ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-                    await {
-                        var loaded = false
-                        scenario.onActivity { a -> loaded = descendants(a.window.decorView).filterIsInstance<WebView>()
-                            .any { it.url == server.base + "/ja" && it.progress == 100 } }
-                        loaded
-                    }
-                    scenario.onActivity { it.translatePage() }
-                    await {
-                        var ready = false
-                        scenario.onActivity { a -> ready = descendants(a.window.decorView).filterIsInstance<TextView>()
-                            .any { it.isShown && it.text == "下载并翻译" } }
-                        ready
-                    }
-                    lateinit var prompt: android.app.AlertDialog
-                    scenario.onActivity { prompt = it.confirmPackDownload(listOf("ja")) {} }
-                    capture("translate-download")
-                    scenario.onActivity { prompt.dismiss() }
-                    assertFalse("ja" in installed())
-                }
+        instrumentation.runOnMainSync {
+            val startup = loader.prepare(TranslationPacks.all)
+            val english = loader.prepare(TranslationPacks.required("en"))
+            val japanese = loader.prepare(TranslationPacks.required("ja"))
+            val korean = loader.prepare(TranslationPacks.required("ko"))
+            assertEquals(listOf("zh", "ja", "ko"), requests)
+            tasks.getValue("zh").setResult(null)
+            assertTrue(english.isSuccessful)
+            assertFalse(japanese.isComplete)
+            assertFalse(korean.isComplete)
+            tasks.getValue("ja").setException(java.io.IOException("offline"))
+            tasks.getValue("ko").setResult(null)
+            assertTrue(korean.isSuccessful)
+            assertFalse(japanese.isSuccessful)
+            assertFalse(startup.isSuccessful)
+        }
+        instrumentation.runOnMainSync {
+            val retry = loader.prepare(listOf("ja"))
+            assertEquals(2, requests.count { it == "ja" })
+            tasks.getValue("ja").setResult(null)
+            assertTrue(retry.isSuccessful)
+        }
+    }
+
+    @Test fun launchAutomaticallyPreparesAllModels() = withFreshTabs {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("checkModelDownloads") == "true")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val deadline = android.os.SystemClock.elapsedRealtime() + 180_000
+            while (true) {
+                val missing = TranslationPacks.all - installedModels()
+                if (missing.isEmpty()) break
+                assertTrue("Missing models: $missing", android.os.SystemClock.elapsedRealtime() < deadline)
+                Thread.sleep(1000)
             }
-        } finally {
-            changePack(false)
         }
-        assertTrue("ja" in installed())
     }
 
     private fun records(a: MainActivity) = descendants(a.window.decorView).filterIsInstance<HistoryView>().single { it.table == "bookmarks" }
     private fun list(a: MainActivity) = descendants(records(a)).filterIsInstance<ListView>().single()
     private fun descendants(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(descendants(v.getChildAt(i))) }
-    private fun await(check: () -> Boolean) { val end = System.currentTimeMillis() + 20000; while (System.currentTimeMillis() < end) { if (check()) return; Thread.sleep(100) }; fail("等待浏览器状态超时") }
+    private fun await(timeoutMs: Long = 20000, check: () -> Boolean) { val end = System.currentTimeMillis() + timeoutMs; while (System.currentTimeMillis() < end) { if (check()) return; Thread.sleep(100) }; fail("等待浏览器状态超时") }
     private fun capture(name: String) {
         instrumentation.waitForIdleSync(); Thread.sleep(500)
         val bitmap = instrumentation.uiAutomation.takeScreenshot()!!

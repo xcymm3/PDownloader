@@ -14,6 +14,7 @@ import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import org.json.JSONArray
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 import java.util.UUID
 
 /** A translation belongs to one WebView document. Navigation retires its callbacks. */
@@ -66,6 +67,7 @@ internal class PageTranslation(
     private var prompt: AlertDialog? = null
     private val cache = mutableMapOf<String, String>()
     private var truncated = false
+    private var verifyingModels = false
     var translated = false
         private set
 
@@ -85,8 +87,9 @@ internal class PageTranslation(
         }
     }
 
-    fun start(manual: String = "") {
+    fun start(manual: String = "", verify: Boolean = false) {
         close()
+        verifyingModels = verify
         val request = "pdt_" + UUID.randomUUID().toString().replace("-", "")
         key = request
         language = manual
@@ -103,7 +106,7 @@ internal class PageTranslation(
                 return@evaluateJavascript
             }
             truncated = data?.optBoolean("truncated") == true
-            if (manual.isNotEmpty()) checkModels(request)
+            if (manual.isNotEmpty()) prepareTranslation(request)
             else {
                 val hint = data?.optString("lang").orEmpty().substringBefore('-').lowercase()
                 val identifier = LanguageIdentification.getClient()
@@ -116,7 +119,7 @@ internal class PageTranslation(
                     val code = if (detected == "und" || sample.length < 12 && hint in TranslationPacks.sources) hint else detected
                     if (code in TranslationPacks.sources) {
                         language = code
-                        checkModels(request)
+                        prepareTranslation(request)
                     } else {
                         show(if (code.startsWith("zh")) "当前网页为中文" else "支持英语、日语和韩语", "选择语言", ::chooseLanguage)
                     }
@@ -125,33 +128,15 @@ internal class PageTranslation(
         }
     }
 
-    private fun checkModels(request: String) {
-        show("正在检查语言包…")
-        TranslationPacks.installed().addOnCompleteListener { result ->
-            if (key != request) return@addOnCompleteListener
-            if (!result.isSuccessful) {
-                show("无法读取语言包", "重试") { checkModels(request) }
-                return@addOnCompleteListener
-            }
-            val missing = TranslationPacks.required(language) - result.result
-            if (missing.isEmpty()) {
-                translate(request)
-            } else {
-                show("首次翻译需下载约 ${30 * missing.size} MB", "下载并翻译") {
-                    prompt = activity.confirmPackDownload(missing) {
-                        if (request == key) download(request, missing)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun download(request: String, missing: List<String>) {
-        show("正在下载语言包…")
-        TranslationPacks.download(missing).addOnCompleteListener { result ->
-            if (key != request) return@addOnCompleteListener
-            if (result.isSuccessful) translate(request)
-            else show("语言包下载失败，请检查网络", "重试") { checkModels(request) }
+    private fun prepareTranslation(request: String) {
+        show("正在准备翻译…")
+        // A background download can outlive this tab and its Activity.
+        val page = WeakReference(this)
+        TranslationPacks.prepare(language, verifyingModels).addOnCompleteListener { result ->
+            val current = page.get() ?: return@addOnCompleteListener
+            if (current.key != request) return@addOnCompleteListener
+            if (result.isSuccessful) current.translate(request)
+            else current.show("翻译暂不可用，请检查网络", "重试") { current.prepareTranslation(request) }
         }
     }
 
@@ -208,7 +193,12 @@ internal class PageTranslation(
                 }
                 translator!!.translate(text).addOnCompleteListener { result ->
                     if (key != request) return@addOnCompleteListener
-                    if (!result.isSuccessful) return@addOnCompleteListener fail()
+                    if (!result.isSuccessful) {
+                        if (!verifyingModels && start == 0 && values.length() == 0 && result.exception is com.google.mlkit.common.MlKitException) {
+                            start(language, verify = true)
+                        } else fail()
+                        return@addOnCompleteListener
+                    }
                     val value = result.result.ifBlank { text }
                     cache[text] = value
                     values.put(value)
