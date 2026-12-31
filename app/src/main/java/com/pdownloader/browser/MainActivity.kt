@@ -63,12 +63,14 @@ class MainActivity : ThemedActivity() {
         var preview: Bitmap? = null,
         var previewUrl: String? = null,
         var previewRequest: Long = 0,
+        var pageVisible: Boolean = false,
         var touched: Long = 0, var failed: Boolean = false,
         @Volatile var probeSession: ProbeSession? = null,
         var recovery: DownloadTask? = null,
         var openerId: String? = null
     )
     private val tabs = mutableListOf<Tab>()
+    private val previews by lazy { TabPreviewStore(applicationContext) }
     private var selectedId = ""
     private val current: Tab get() = tabs.first { it.id == selectedId }
     private val io = Executors.newSingleThreadExecutor()
@@ -256,6 +258,7 @@ class MainActivity : ThemedActivity() {
 
     fun selectSection(index: Int) {
         browserMenu?.dismiss()
+        if (index != 0 && section == 0) captureCurrentPreview()
         if (index != section) hideKeyboard()
         if (bookmarksOpen) { bookmarksOpen = false; bookmarks.hide(); hideKeyboard() }
         if (tabsOpen) { tabsOpen = false; tabOverview.visibility = View.GONE }
@@ -312,6 +315,7 @@ class MainActivity : ThemedActivity() {
         if (!AddressResolver.isWebUrl(url)) return
         val existing = current.web
         val restoring = current.state != null
+        current.pageVisible = false
         current.url = url; current.failed = false
         showTab(selectedId)
         if (existing != null || restoring) current.web?.loadUrl(url)
@@ -339,7 +343,7 @@ class MainActivity : ThemedActivity() {
     private fun showTab(id: String) {
         if (fullView != null) exitFullscreen()
         if (selectedId != id) { mediaSheet?.dismiss(); mediaSheet = null }
-        if (id != selectedId) captureHomePreview()
+        if (id != selectedId) captureCurrentPreview()
         tabs.find { it.id == selectedId }?.web?.let {
             if (id != selectedId) websiteAccess.cancelFor(it)
             it.onPause()
@@ -376,6 +380,7 @@ class MainActivity : ThemedActivity() {
     }
 
     fun openHistory() {
+        captureCurrentPreview()
         mediaSheet?.dismiss(); imageGallery?.dismiss()
         hideKeyboard(); selectSection(0)
         historyOpen = true
@@ -413,12 +418,14 @@ class MainActivity : ThemedActivity() {
                 closeTranslation(tab)
                 websiteAccess.cancelFor(view)
                 tab.previewRequest++
+                tab.pageVisible = false
                 tab.url = url; tab.failed = false
                 beginProbe(tab, view, url)
                 if (tab.id == selectedId) { clearError(); updateToolbar() }
             }
             override fun onPageFinished(view: WebView, url: String) {
-                if (tab.web !== view) return
+                if (tab.web !== view || view.url != url) return
+                tab.pageVisible = true
                 tab.url = url; tab.title = view.title?.takeIf { it.isNotBlank() } ?: url
                 val title = tab.title
                 if (!tab.failed && AddressResolver.isWebUrl(url)) {
@@ -433,13 +440,22 @@ class MainActivity : ThemedActivity() {
                 scheduleTabPreview(tab, view)
             }
             override fun onPageCommitVisible(view: WebView, url: String) {
-                if (tab.web === view && tab.url == url) scheduleTabPreview(tab, view)
+                if (tab.web === view && tab.url == url) {
+                    tab.pageVisible = true
+                    scheduleTabPreview(tab, view)
+                }
             }
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                if (tab.web === view && tab.url.substringBefore('#') != url.substringBefore('#')) closeTranslation(tab)
-                if (tab.web === view && AddressResolver.isWebUrl(url) && tab.probeSession?.pageUrl != url) {
-                    tab.url = url; beginProbe(tab, view, url)
+                if (tab.web !== view || !AddressResolver.isWebUrl(url)) return
+                if (tab.url.substringBefore('#') != url.substringBefore('#')) closeTranslation(tab)
+                // pushState/replaceState may change the address without onPageFinished.
+                val changed = tab.url != url
+                tab.url = url
+                if (tab.probeSession?.pageUrl != url) beginProbe(tab, view, url)
+                if (changed) {
                     if (tab.id == selectedId) updateToolbar()
+                    persistSession()
+                    if (tab.pageVisible) scheduleTabPreview(tab, view)
                 }
             }
             override fun onLoadResource(view: WebView, url: String) {
@@ -654,7 +670,7 @@ class MainActivity : ThemedActivity() {
     }
 
     fun showTabs() {
-        captureHomePreview(); selectSection(0); hideKeyboard()
+        captureCurrentPreview(); selectSection(0); hideKeyboard()
         tabsOpen = true; browser.visibility = View.GONE; tabOverview.visibility = View.VISIBLE
         current.web?.onPause(); probe.pause(); renderTabs()
     }
@@ -674,12 +690,10 @@ class MainActivity : ThemedActivity() {
                     val area = webPreviewBounds(web) ?: return@postDelayed
                     val bitmap = Bitmap.createBitmap(256, (area.height() * 256f / area.width()).toInt().coerceIn(1, 400), Bitmap.Config.ARGB_8888)
                     try {
-                        android.view.PixelCopy.request(window, area, bitmap, { result ->
+                        android.view.PixelCopy.request(window, android.graphics.Rect(area), bitmap, { result ->
                             if (result == android.view.PixelCopy.SUCCESS && canCapture(tab, web) && webPreviewBounds(web) == area &&
                                 tab.previewRequest == requestId && tab.url == url) {
-                                tab.preview = bitmap
-                                tab.previewUrl = url
-                                io.execute { saveTabPreview(tab.id, url, bitmap) }
+                                setPreview(tab, bitmap)
                             } else bitmap.recycle()
                         }, probeUi)
                     } catch (_: IllegalArgumentException) {
@@ -701,46 +715,57 @@ class MainActivity : ThemedActivity() {
         return android.graphics.Rect(position[0], position[1], position[0] + web.width, position[1] + height)
     }
 
-    private fun captureHomePreview() {
-        if (tabs.isEmpty() || current.url.isNotEmpty() || section != 0 || historyOpen || bookmarksOpen || tabsOpen ||
-            content.width <= 0 || content.height <= 0) return
-        val child = content.getChildAt(0) ?: return
-        if (!child.isLaidOut || child.isLayoutRequested || content.isLayoutRequested) return
-        runCatching {
-            val width = 256
-            val height = minOf(400, (content.height.toFloat() / content.width * width).toInt()).coerceAtLeast(1)
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+    // PixelCopy needs the window to remain visible. Draw the departing WebView itself
+    // before hiding or detaching it so an unfinished request cannot lose the last frame.
+    private fun captureCurrentPreview() {
+        if (tabs.isEmpty() || section != 0 || historyOpen || bookmarksOpen || tabsOpen || fullView != null) return
+        val tab = current
+        val child = if (tab.url.isEmpty()) homePage ?: return else {
+            val web = tab.web ?: return
+            if (!canCapture(tab, web) || !tab.pageVisible) return
+            tab.previewRequest++
+            web
+        }
+        if (!child.isShown || child.width <= 0 || child.height <= 0 || !child.isLaidOut) return
+        val scale = 256f / child.width
+        val bitmap = Bitmap.createBitmap(256, (child.height * scale).toInt().coerceIn(1, 400), Bitmap.Config.ARGB_8888)
+        try {
             val canvas = android.graphics.Canvas(bitmap)
             canvas.drawColor(color(R.color.surface))
-            canvas.scale(width.toFloat() / content.width, width.toFloat() / content.width)
-            content.draw(canvas)
-            current.preview = bitmap
-            current.previewUrl = ""
+            canvas.scale(scale, scale)
+            canvas.translate(-child.scrollX.toFloat(), -child.scrollY.toFloat())
+            child.draw(canvas)
+        } catch (_: RuntimeException) {
+            bitmap.recycle()
+            return
         }
+        setPreview(tab, bitmap)
     }
 
-    private fun tabPreviewFile(id: String) = android.util.AtomicFile(File(cacheDir, "tab-previews/${stableId(id)}.jpg"))
-
-    private fun saveTabPreview(id: String, url: String, bitmap: Bitmap) {
-        val file = tabPreviewFile(id)
-        runCatching {
-            val stream = file.startWrite()
-            try {
-                java.io.DataOutputStream(stream).writeUTF(url)
-                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 78, stream))
-                file.finishWrite(stream)
-            } catch (error: Exception) {
-                file.failWrite(stream)
-                throw error
-            }
+    private fun setPreview(tab: Tab, bitmap: Bitmap) {
+        // A software draw may omit a video surface. Don't replace a good frame with a blank one.
+        if (tab.previewUrl == tab.url && tab.preview != null && bitmap.isUniformPreview()) {
+            bitmap.recycle()
+            return
         }
+        tab.preview = bitmap
+        tab.previewUrl = tab.url
+        if (tab.url.isNotEmpty()) previews.save(tab.id, tab.url, bitmap)
+    }
+
+    private fun Bitmap.isUniformPreview(): Boolean {
+        val first = getPixel(0, 0)
+        for (y in 0 until height step 12) {
+            for (x in 0 until width step 12) if (getPixel(x, y) != first) return false
+        }
+        return true
     }
 
     private fun clearTabPreview(tab: Tab) {
         tab.previewRequest++
         tab.preview = null
         tab.previewUrl = null
-        io.execute { tabPreviewFile(tab.id).delete() }
+        previews.remove(tab.id)
     }
 
     fun selectTab(id: String) { if (tabs.any { it.id == id }) { selectSection(0); showTab(id) } }
@@ -759,6 +784,7 @@ class MainActivity : ThemedActivity() {
 
     private fun showRecords(table: String) { if (table == "history") openHistory() else openBookmarks() }
     fun openBookmarks() {
+        captureCurrentPreview()
         mediaSheet?.dismiss(); imageGallery?.dismiss(); selectSection(0); hideKeyboard()
         bookmarksOpen = true; browser.visibility = View.GONE
         current.web?.onPause(); probe.pause(); bookmarks.show()
@@ -865,6 +891,7 @@ class MainActivity : ThemedActivity() {
         websiteAccess.cancelFor(view)
         tab.state = if (keepState) Bundle().also { view.saveState(it) } else null
         tab.web = null
+        tab.pageVisible = false
         (view.parent as? ViewGroup)?.removeView(view)
         view.stopLoading()
         view.onPause()
@@ -886,12 +913,7 @@ class MainActivity : ThemedActivity() {
                 tab.openerId = value.optString("opener").takeIf(String::isNotBlank)
                 tab.state = savedInstanceState?.getBundle("web:$id")
                 tabs.add(tab)
-                if (url.isNotEmpty()) io.execute {
-                    val bitmap = runCatching {
-                        java.io.DataInputStream(tabPreviewFile(id).openRead()).use {
-                            if (it.readUTF() == url) android.graphics.BitmapFactory.decodeStream(it) else null
-                        }
-                    }.getOrNull() ?: return@execute
+                if (url.isNotEmpty()) previews.load(id, url) { bitmap ->
                     runOnUiThread {
                         if (isDestroyed || tabs.none { it === tab } || tab.url != url || tab.previewUrl == url) bitmap.recycle()
                         else {
@@ -958,6 +980,7 @@ class MainActivity : ThemedActivity() {
         if (intent.hasExtra("section")) selectSection(intent.getIntExtra("section", 0).coerceIn(0, 2))
     }
     override fun onPause() {
+        captureCurrentPreview()
         shareRecognition.cancel()
         updates.pause()
         probe.pause()

@@ -27,7 +27,7 @@ class BrowserRefreshTest {
     private val context get() = instrumentation.targetContext
     private fun launch() = ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://pdownloader.test/video")))
 
-    @Test fun tabsHaveTwoColumnsRealPreviewAndCorrectSelectionAfterClose() {
+    @Test fun tabsHaveTwoColumnsRealPreviewAndCorrectSelectionAfterClose() = withFreshTabs {
         FixtureServer(context).use { server -> launch().use { scenario ->
             val colors = mapOf("/nav-one" to "#2575bb", "/nav-two" to "#bb5425")
             server.customResponse = { path, _ ->
@@ -39,7 +39,7 @@ class BrowserRefreshTest {
             for (url in pages) {
                 scenario.onActivity { it.openNewTab(url) }
                 await {
-                    java.io.File(context.cacheDir, "tab-previews").listFiles().orEmpty().any { file ->
+                    java.io.File(context.noBackupFilesDir, "tab-previews").listFiles().orEmpty().any { file ->
                         runCatching {
                             java.io.DataInputStream(file.inputStream()).use { it.readUTF() == url && android.graphics.BitmapFactory.decodeStream(it) != null }
                         }.getOrDefault(false)
@@ -82,6 +82,89 @@ class BrowserRefreshTest {
             }
             capture("tabs-grid")
         } }
+    }
+
+    @Test fun nineTabsKeepTheirOwnPreviewAfterHistoryChangesAndRecreation() = withFreshTabs {
+        val colors = listOf("#315b91", "#a24440", "#307663", "#784b98", "#935324",
+            "#137890", "#8b3f65", "#48662f", "#434878")
+        FixtureServer(context).use { server ->
+            server.customResponse = { path, _ ->
+                path.removePrefix("/page/").toIntOrNull()?.let { index ->
+                    val html = """
+                        <!doctype html><meta name="viewport" content="width=device-width">
+                        <title>Page ${index + 1}</title>
+                        <body style="background:${colors[index]};color:white;padding:20px;font:22px sans-serif">
+                        <h1>Page ${index + 1}</h1><hr>Preview test</body>
+                    """.trimIndent()
+                    FixtureResponse(html.toByteArray(), "text/html")
+                }
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                fun cards(activity: MainActivity): List<TabCard> {
+                    val overview = descendants(activity.window.decorView).filterIsInstance<TabOverviewView>().single()
+                    val adapter = descendants(overview).filterIsInstance<GridView>().single().adapter
+                    return List(adapter.count) { adapter.getItem(it) as TabCard }
+                }
+                fun verify() {
+                    var mismatches = emptyList<Int>()
+                    try {
+                        await {
+                            scenario.onActivity { a ->
+                                val tabs = cards(a)
+                                assertEquals(colors.size, tabs.size)
+                                mismatches = colors.indices.filter { index ->
+                                    val card = tabs[index]
+                                    val image = card.preview
+                                    if (image == null || card.url != server.base + "/page/$index#read") true
+                                    else {
+                                        val rgb = image.getPixel(image.width / 2, image.height / 2)
+                                        val expected = android.graphics.Color.parseColor(colors[index])
+                                        listOf(0, 8, 16).any { shift ->
+                                            kotlin.math.abs(((rgb shr shift) and 255) - ((expected shr shift) and 255)) > 12
+                                        }
+                                    }
+                                }
+                            }
+                            mismatches.isEmpty()
+                        }
+                    } catch (e: AssertionError) {
+                        throw AssertionError("Wrong or missing preview indices: $mismatches", e)
+                    }
+                }
+                for (index in colors.indices) {
+                    val url = server.base + "/page/$index"
+                    scenario.onActivity { a ->
+                        if (index == 0) {
+                            val home = descendants(a.window.decorView).filterIsInstance<HomePageView>().single()
+                            home.query = url
+                            assertTrue(home.submit())
+                        } else a.openNewTab(url)
+                    }
+                    val drawn = java.util.concurrent.CountDownLatch(1)
+                    await {
+                        var loaded = false
+                        scenario.onActivity { a ->
+                            val web = descendants(a.window.decorView).filterIsInstance<WebView>().single()
+                            loaded = web.url == url && web.progress == 100 && web.title == "Page ${index + 1}"
+                            if (loaded) web.postVisualStateCallback(1L, object : WebView.VisualStateCallback() {
+                                override fun onComplete(requestId: Long) {
+                                    web.evaluateJavascript("history.replaceState(null, '', '#read')") { drawn.countDown() }
+                                }
+                            })
+                        }
+                        loaded
+                    }
+                    assertTrue(drawn.await(10, TimeUnit.SECONDS))
+                    // Switch as soon as the document changes its URL, without waiting for a preview.
+                }
+                scenario.onActivity { it.showTabs() }
+                verify()
+                scenario.recreate()
+                scenario.onActivity { it.showTabs() }
+                verify()
+                capture("tabs-nine-restored")
+            }
+        }
     }
 
     @Test fun bookmarksAreIndependentAndDeletingThemKeepsHistory() {
@@ -205,7 +288,7 @@ class BrowserRefreshTest {
             preferences.edit().putString("theme", previous).apply()
         }
     }
-    // Repeated translation tests open multiple tabs. Keep them out of the saved session.
+    // Repeated browser tests open multiple tabs. Keep them out of the saved session.
     private fun withFreshTabs(block: () -> Unit) {
         val session = context.getSharedPreferences("session", 0)
         val tabs = session.getString("tabs", null)

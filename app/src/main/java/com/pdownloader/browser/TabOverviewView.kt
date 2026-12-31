@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import androidx.core.view.doOnLayout
 
 data class TabCard(val id: String, val title: String, val url: String, val preview: Bitmap?, val selected: Boolean)
 
@@ -42,7 +43,18 @@ class TabOverviewView(private val activity: Activity, back: () -> Unit, add: () 
                 isClickable = true; isFocusable = true; setOnClickListener { select(tab.id) }
                 background = activity.shape(R.color.surface, 12); clipToOutline = true
             }
-            if (tab.preview != null) preview.addView(ImageView(activity).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(tab.preview) }, FrameLayout.LayoutParams(-1, -1))
+            if (tab.preview != null) preview.addView(ImageView(activity).apply {
+                // Fill the card without cropping the top of the visible webpage.
+                scaleType = ImageView.ScaleType.MATRIX
+                setImageBitmap(tab.preview)
+                doOnLayout {
+                    val scale = maxOf(width.toFloat() / drawable.intrinsicWidth, height.toFloat() / drawable.intrinsicHeight)
+                    imageMatrix = android.graphics.Matrix().apply {
+                        setScale(scale, scale)
+                        postTranslate((width - drawable.intrinsicWidth * scale) / 2f, 0f)
+                    }
+                }
+            }, FrameLayout.LayoutParams(-1, -1))
             else preview.addView(activity.label(if (tab.url.isEmpty()) activity.getString(R.string.app_name) else "暂无预览\n${android.net.Uri.parse(tab.url).host.orEmpty()}", 14f, true).apply {
                 gravity = Gravity.CENTER; setPadding(activity.dp(8), 0, activity.dp(8), 0); maxLines = 2
             }, FrameLayout.LayoutParams(-1, -1))
